@@ -223,6 +223,21 @@ This closed two long-standing holes: Docker's DevDocs docset stopped at 20.10 (2
 serde's attribute reference only exists on serde.rs. The stale DevDocs Docker corpora were
 removed afterwards, since current docs outrank them.
 
+## Coverage guard
+
+Out-of-corpus questions used to return *neighbours*: `trpc` → FastAPI middleware,
+`kafka` → Vert.x. The decider now reports what it cannot cover:
+
+```
+$ docsx search "kafka consumer rebalance" --auto
+COVERAGE GAP: no corpus for [kafka] — results below are neighbours, not docs for kafka
+```
+
+Facade crates (`clap`, `sqlx`) re-export everything from sibling crates; `docsx crate`
+follows `<crate>-*` siblings once and files them under the same library, so `-l clap`
+reaches `clap_derive`. A library may therefore own several corpora at the same version,
+and the default "current version" filter keeps all of them.
+
 ## Known gaps
 
 - **No embeddings endpoint** on the available providers, so "semantic" means

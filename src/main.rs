@@ -300,7 +300,10 @@ fn main() -> Result<()> {
             );
         }
         Cmd::Crate { spec, min_docs } => {
-            let stats = crate_docs::ingest(&mut conn, &spec, min_docs)?;
+            let (stats, followed) = crate_docs::ingest_following(&mut conn, &spec, min_docs, 1)?;
+            if !followed.is_empty() {
+                eprintln!("followed re-exports: {}", followed.join(", "));
+            }
             println!(
                 "{spec}: {} modules, {} documented items{}",
                 stats.pages,
@@ -689,6 +692,13 @@ fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::
             }
         };
         if let Some(pl) = &plan {
+            if !pl.missing.is_empty() {
+                eprintln!(
+                    "COVERAGE GAP: no corpus for [{}] — results below are neighbours, not docs for {}",
+                    pl.missing.join(", "),
+                    pl.missing.join("/")
+                );
+            }
             eprintln!(
                 "plan: libraries=[{}] intent={} symbols={} expand={} rerank={} candidates={} — {}",
                 pl.libraries.join(","),

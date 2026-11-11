@@ -22,8 +22,79 @@ pub fn crate_json_url(name: &str, version: &str) -> String {
     format!("https://docs.rs/crate/{name}/{version}/json")
 }
 
+/// Facade crates (`clap`, `sqlx`, `ratatui`) re-export everything from sibling
+/// crates, so their own rustdoc JSON is nearly empty. Follow those siblings once.
+pub fn ingest_following(
+    conn: &mut Connection,
+    spec: &str,
+    min_docs_chars: usize,
+    depth: usize,
+) -> Result<(Stats, Vec<String>)> {
+    let parent = spec.split('@').next().unwrap_or(spec).to_string();
+    let mut stats = ingest(conn, spec, min_docs_chars)?;
+    let mut followed = Vec::new();
+    if stats.entries < 20 && depth > 0 {
+        for sibling in reexport_siblings(spec) {
+            eprintln!("  following {sibling} (facade crate)");
+            // the sub-crate is part of the same library: `-l clap` must find its items
+            if let Ok(s) = ingest_as(conn, &sibling, min_docs_chars, Some(&parent)) {
+                followed.push(sibling);
+                stats.pages += s.pages;
+                stats.entries += s.entries;
+                stats.skipped += s.skipped;
+            }
+        }
+    }
+    Ok((stats, followed))
+}
+
+/// Sibling crates named `<crate>-*` in the cached rustdoc JSON's external_crates.
+fn reexport_siblings(spec: &str) -> Vec<String> {
+    let (name, version) = match spec.split_once('@') {
+        Some((n, v)) => (n.to_string(), v.to_string()),
+        None => (spec.to_string(), "latest".to_string()),
+    };
+    let path = cache_path(&name, &version);
+    let Ok(json) = decode_zstd(&path) else {
+        return Vec::new();
+    };
+    let Ok(doc) = serde_json::from_slice::<Value>(&json) else {
+        return Vec::new();
+    };
+    let Some(ext) = doc["external_crates"].as_object() else {
+        return Vec::new();
+    };
+    let prefixes = [format!("{name}-"), format!("{}_", name.replace('-', "_"))];
+    let mut out: Vec<String> = ext
+        .values()
+        .filter_map(|v| v["name"].as_str())
+        .filter(|n| *n != name)
+        .filter(|n| {
+            prefixes
+                .iter()
+                .any(|p| n.starts_with(p.as_str()) || n.replace('_', "-").starts_with(p.as_str()))
+        })
+        .map(|n| n.to_string())
+        .collect();
+    out.sort();
+    out.dedup();
+    out.truncate(4);
+    out
+}
+
 /// Ingest `name[@version]` (version defaults to `latest`).
 pub fn ingest(conn: &mut Connection, spec: &str, min_docs_chars: usize) -> Result<Stats> {
+    ingest_as(conn, spec, min_docs_chars, None)
+}
+
+/// `library` overrides the library the corpus belongs to (used for re-exported
+/// sub-crates so one `-l` reaches all of them).
+pub fn ingest_as(
+    conn: &mut Connection,
+    spec: &str,
+    min_docs_chars: usize,
+    library: Option<&str>,
+) -> Result<Stats> {
     let (name, version) = match spec.split_once('@') {
         Some((n, v)) => (n.to_string(), v.to_string()),
         None => (spec.to_string(), "latest".to_string()),
@@ -71,9 +142,10 @@ pub fn ingest(conn: &mut Connection, spec: &str, min_docs_chars: usize) -> Resul
 
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     store::drop_doc(&tx, &corpus)?;
+    let library_name = library.unwrap_or(&name).to_string();
     let new_doc = store::NewDoc {
         name: &corpus,
-        library: Some(&name),
+        library: Some(&library_name),
         version: Some(&version),
         release: Some(&crate_version),
         kind: "crate",

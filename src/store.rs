@@ -400,9 +400,10 @@ fn run_query(
     Ok(out)
 }
 
-/// One corpus per library: the bare slug (current release) if present, else the
-/// highest dotted version. 693 of the 842 ingested corpora are older versions of
-/// something else, so searching all of them returns the same page N times.
+/// Corpora visible by default: for each library, every corpus that shares its best
+/// version key. The bare slug (current release) beats lower `~versions`, and a
+/// library backed by several corpora at the same version (a crate facade plus the
+/// sub-crates it re-exports) keeps all of them.
 fn latest_doc_ids(conn: &Connection) -> Result<Vec<i64>> {
     let mut stmt =
         conn.prepare("select id, coalesce(library, name), coalesce(version,''), name from docs")?;
@@ -414,7 +415,7 @@ fn latest_doc_ids(conn: &Connection) -> Result<Vec<i64>> {
             r.get::<_, String>(3)?,
         ))
     })?;
-    let mut best: HashMap<String, (Vec<u64>, i64)> = HashMap::new();
+    let mut best: HashMap<String, (Vec<u64>, Vec<i64>)> = HashMap::new();
     for row in rows {
         let (id, library, version, name) = row?;
         let key = if name.contains('~') {
@@ -422,14 +423,19 @@ fn latest_doc_ids(conn: &Connection) -> Result<Vec<i64>> {
         } else {
             vec![u64::MAX]
         };
-        match best.get(&library) {
-            Some((cur, _)) if &key <= cur => {}
-            _ => {
-                best.insert(library, (key, id));
+        match best.get_mut(&library) {
+            Some((cur, ids)) if &key == cur => ids.push(id),
+            Some((cur, ids)) if &key < cur => {}
+            Some(entry) => {
+                entry.0 = key;
+                entry.1 = vec![id];
+            }
+            None => {
+                best.insert(library, (key, vec![id]));
             }
         }
     }
-    Ok(best.into_values().map(|(_, id)| id).collect())
+    Ok(best.into_values().flat_map(|(_, ids)| ids).collect())
 }
 
 fn version_key(v: &str) -> Vec<u64> {

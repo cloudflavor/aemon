@@ -37,6 +37,10 @@ pub struct Plan {
     /// model-written keyword variants, reused as the expansion step
     #[serde(default)]
     pub queries: Vec<String>,
+    /// libraries the question is about that are NOT in the catalog: the corpus
+    /// cannot answer, and the caller must say so instead of returning neighbours
+    #[serde(default)]
+    pub missing: Vec<String>,
     #[serde(default)]
     pub why: String,
 }
@@ -77,6 +81,13 @@ Guidance:
 - If the developer's usual stack is given, and it plausibly covers the question, prefer it:
   they are far more likely to be asking about their own tools than about a random library.
 
+Coverage: if the question is about a specific product, library, database or service that is
+NOT in the provided list, name it in "missing". Be strict: a question about Prisma, Kafka,
+MongoDB or tRPC when those are absent is a coverage miss, and returning documentation for a
+neighbouring technology is worse than returning nothing. Leave "missing" empty when the
+question is generic (language features, SQL, shell, HTTP, CSS) or when every subject is
+listed.
+
 Queries: when expand=true give 3-5 short keyword queries (2-5 words, no question words) that
 would literally appear in the relevant documentation pages, including specific API/flag names."#;
 
@@ -91,7 +102,7 @@ fn user_prompt(query: &str, libraries: &[String], stack: &[String]) -> String {
          Available libraries (may be empty):\n{}\n\n\
          Reply with {{\"libraries\": [string], \"intent\": string, \"symbols\": bool, \
          \"expand\": bool, \"rerank\": bool, \"candidates\": int, \"queries\": [string], \
-         \"why\": short string}}",
+         \"missing\": [string], \"why\": short string}}",
         if libraries.is_empty() {
             "(none)".to_string()
         } else {
@@ -119,6 +130,7 @@ pub fn plan(
         plan.intent = "concept".into();
     }
     plan.libraries.retain(|l| !l.trim().is_empty());
+    plan.missing.retain(|l| !l.trim().is_empty());
     plan.libraries.truncate(3);
     plan.queries.retain(|q| !q.trim().is_empty() && q.trim() != query);
     plan.queries.truncate(5);
@@ -157,6 +169,7 @@ pub fn heuristic(query: &str) -> Plan {
         rerank: !api && question,
         candidates: Some(if api { 30 } else { 60 }),
         queries: Vec::new(),
+        missing: Vec::new(),
         why: "heuristic".into(),
     }
 }
