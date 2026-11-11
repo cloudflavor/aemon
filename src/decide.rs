@@ -2,7 +2,7 @@
 //! plan — which corpus, whether the anchor index is useful, whether the question
 //! needs query expansion / reranking, and how wide the candidate pool should be.
 //!
-//! This exists because the failures left in docsx are *choices*, not ranking:
+//! This exists because the failures left in aemon are *choices*, not ranking:
 //!   * `upsert on conflict` matched Sequelize and Phoenix, not SQLite/Postgres,
 //!   * `why is my docker build slow` matched a commit-signing FAQ,
 //!   * `errgroup wait` pulled `synctest.Wait()` out of the anchor index.

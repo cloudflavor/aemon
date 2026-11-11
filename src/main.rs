@@ -1,12 +1,12 @@
-//! docsx — extract developer documentation into a local SQLite database and
+//! aemon — extract developer documentation into a local SQLite database and
 //! serve it back with cheap ranked retrieval, optionally model-reranked.
 //!
-//!   docsx devdocs add --all                     # 842 versioned corpora
-//!   docsx resolve "connection pool exhausted"   # which library is this about?
-//!   docsx search "select_related" -l django     # BM25 + kind/title re-score
-//!   docsx search "why is my build slow" --rerank # listwise rerank (local/cloud model)
-//!   docsx enrich -d django~6.1 --limit 200      # LLM summaries, indexed in FTS
-//!   docsx audit                                 # is the corpus good for an LLM?
+//!   aemon devdocs add --all                     # 842 versioned corpora
+//!   aemon resolve "connection pool exhausted"   # which library is this about?
+//!   aemon search "select_related" -l django     # BM25 + kind/title re-score
+//!   aemon search "why is my build slow" --rerank # listwise rerank (local/cloud model)
+//!   aemon enrich -d django~6.1 --limit 200      # LLM summaries, indexed in FTS
+//!   aemon audit                                 # is the corpus good for an LLM?
 
 mod apple;
 mod crawl;
@@ -18,6 +18,7 @@ mod devdocs;
 mod ingest;
 mod migrations;
 mod model;
+mod sources;
 mod store;
 mod text;
 
@@ -27,9 +28,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
-#[command(name = "docsx", version, about = "Local documentation corpus with SQLite/FTS5 retrieval")]
+#[command(name = "aemon", version, about = "Local documentation corpus with SQLite/FTS5 retrieval")]
 struct Cli {
-    /// Database path (default: ~/.local/share/docsx/docsx.db)
+    /// Database path (default: ~/.local/share/aemon/aemon.db)
     #[arg(long, global = true)]
     db: Option<PathBuf>,
 
@@ -89,6 +90,17 @@ enum Cmd {
         refresh: bool,
         #[arg(long, default_value_t = 1400)]
         chunk: usize,
+    },
+    /// How this corpus is rebuilt from source (what we publish instead of the text)
+    Sources {
+        /// txt (default), json or sh
+        #[arg(long, default_value_t = "txt".to_string())]
+        format: String,
+        /// Only sources that may be redistributed with a notice
+        #[arg(long)]
+        redistributable_only: bool,
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
     /// Scheduled crawling of documentation sites (no model involved)
     Crawl {
@@ -394,6 +406,35 @@ fn main() -> Result<()> {
                 }
             );
         }
+        Cmd::Sources {
+            format,
+            redistributable_only,
+            out,
+        } => {
+            let mut recipes = sources::collect(&conn)?;
+            if redistributable_only {
+                recipes.retain(|r| {
+                    let l = r.license.as_deref().unwrap_or("");
+                    matches!(
+                        l.to_ascii_lowercase().as_str(),
+                        "mit" | "bsd" | "apache-2.0" | "cc-by" | "cc-by-4.0" | "cc-by-sa"
+                            | "cc-by-sa-4.0" | "isc" | "vim" | "unlicense"
+                    )
+                });
+            }
+            let text = match format.as_str() {
+                "json" => sources::to_json(&recipes),
+                "sh" => sources::to_shell(&recipes),
+                _ => sources::to_text(&recipes),
+            };
+            match out {
+                Some(path) => {
+                    std::fs::write(&path, &text)?;
+                    eprintln!("{} sources written to {}", recipes.len(), path.display());
+                }
+                None => print!("{text}"),
+            }
+        }
         Cmd::Crawl { cmd } => match cmd {
             CrawlCmd::Add {
                 name,
@@ -656,7 +697,7 @@ fn main() -> Result<()> {
                 );
             }
             eprintln!(
-                "{} hits · `docsx get <id>` for the section, `--budget N` to widen",
+                "{} hits · `aemon get <id>` for the section, `--budget N` to widen",
                 hits.len()
             );
         }
@@ -723,7 +764,7 @@ fn main() -> Result<()> {
             println!("db: {}", db_path.display());
             let rows = store::list_docs(&conn)?;
             if rows.is_empty() {
-                println!("(empty — try `docsx devdocs add rust`)");
+                println!("(empty — try `aemon devdocs add rust`)");
                 return Ok(());
             }
             let mut total = 0i64;
@@ -770,12 +811,12 @@ fn main() -> Result<()> {
 // search pipeline
 // ---------------------------------------------------------------------------
 
-/// The developer's stack, from `$DOCSX_STACK` or `~/.config/docsx/stack`
+/// The developer's stack, from `$AEMON_STACK` or `~/.config/aemon/stack`
 /// (comma or newline separated). It tells the decider which libraries to prefer.
 fn load_stack() -> Vec<String> {
-    let raw = std::env::var("DOCSX_STACK").ok().or_else(|| {
+    let raw = std::env::var("AEMON_STACK").ok().or_else(|| {
         let home = std::env::var("HOME").ok()?;
-        std::fs::read_to_string(format!("{home}/.config/docsx/stack")).ok()
+        std::fs::read_to_string(format!("{home}/.config/aemon/stack")).ok()
     });
     raw.map(|s| {
         s.split([',', '\n'])
@@ -1750,7 +1791,7 @@ fn resolve(
             .cloned()
             .collect();
         if fuzzy.is_empty() {
-            bail!("no docset matches {w:?} (try `docsx devdocs list --filter {w}`)");
+            bail!("no docset matches {w:?} (try `aemon devdocs list --filter {w}`)");
         }
         out.extend(latest_per_library(fuzzy));
     }

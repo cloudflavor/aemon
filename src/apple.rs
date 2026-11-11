@@ -10,8 +10,8 @@
 //! framework root, renders declarations + prose + code listings, and stores one page
 //! per document. Bounded by `--pages` because SwiftUI alone is several thousand.
 //!
-//!   docsx apple swiftui --pages 600 --jobs 8
-//!   docsx apple foundation
+//!   aemon apple swiftui --pages 600 --jobs 8
+//!   aemon apple foundation
 
 use anyhow::{bail, Context, Result};
 use rusqlite::Connection;
@@ -138,7 +138,7 @@ fn enqueue_children(doc: &Value, framework: &str, seen: &mut HashSet<String>, qu
 fn fetch_json(path: &str) -> Result<Value> {
     let url = format!("{DATA}{path}.json");
     let client = reqwest::blocking::Client::builder()
-        .user_agent("docsx/0.1")
+        .user_agent("aemon/0.1")
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(60))
         .build()?;

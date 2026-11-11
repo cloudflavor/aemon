@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Retrieval bench for docsx, plus optional LLM judgement of the returned context.
+"""Retrieval bench for aemon, plus optional LLM judgement of the returned context.
 
     python3 eval/bench.py                 # hit@k + latency + output size
     python3 eval/bench.py --judge         # also ask a model: does this answer it?
@@ -23,7 +23,7 @@ import sys
 import time
 import urllib.request
 
-B = "docsx"
+B = "aemon"
 
 # (query, library hint or None, acceptable title/path substrings)
 QUERIES = [
@@ -102,7 +102,7 @@ MODES = {
 }
 
 
-BUDGET = os.environ.get("DOCSX_BENCH_BUDGET", "700")
+BUDGET = os.environ.get("AEMON_BENCH_BUDGET", "700")
 
 
 def run(query, library, mode, limit=3, md=True):
@@ -150,7 +150,7 @@ def judge(question, context):
     if not key:
         return "?"
     body = json.dumps({
-        "model": os.environ.get("DOCSX_JUDGE_MODEL", "deepseek-v4.1-flash"),
+        "model": os.environ.get("AEMON_JUDGE_MODEL", "deepseek-v4.1-flash"),
         "messages": [
             {"role": "system", "content": JUDGE_SYS},
             {"role": "user", "content": f"Question: {question}\n\nExcerpts:\n{context[:6000]}"},

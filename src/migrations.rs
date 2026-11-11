@@ -38,6 +38,11 @@ const MIGRATIONS: &[(i64, &str, &str)] = &[
         "0006_crawl",
         include_str!("../migrations/0006_crawl.sql"),
     ),
+    (
+        7,
+        "0007_provenance",
+        include_str!("../migrations/0007_provenance.sql"),
+    ),
 ];
 
 pub fn migrate(conn: &Connection) -> Result<()> {

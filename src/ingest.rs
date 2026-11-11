@@ -297,7 +297,7 @@ fn collect_html(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
 
 fn download(url: &str, dest: &Path) -> Result<()> {
     let resp = reqwest::blocking::Client::builder()
-        .user_agent("docsx/0.1")
+        .user_agent("aemon/0.1")
         .build()?
         .get(url)
         .send()

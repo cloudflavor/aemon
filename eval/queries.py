@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Retrieval eval set. Run: python3 eval/queries.py  (from the repo root)."""
 import json, subprocess, sys, time
-B = "./target/release/docsx"
+B = "./target/release/aemon"
 CASES = [
   ("rust",            "borrow checker",                  ["ch10-03", "Borrow Checker"]),
   ("rust",            "option unwrap_or_else",           ["unwrap_or_else"]),

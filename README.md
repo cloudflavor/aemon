@@ -1,26 +1,26 @@
-# docsx
+# aemon
 
 Extracts developer docsets (Dash/Zeal format) into a **single local SQLite file** with an FTS5 index. No server, no API key, no tokens spent.
 
 ```
-docsx devdocs add --all            # 842 versioned corpora (~4 GB)
-docsx crate serde@0.9              # rustdoc JSON from docs.rs
-docsx add bash                     # Dash/Zeal docset
+aemon devdocs add --all            # 842 versioned corpora (~4 GB)
+aemon crate serde@0.9              # rustdoc JSON from docs.rs
+aemon add bash                     # Dash/Zeal docset
 
-docsx resolve "connection pool exhausted"      # which library is this?
-docsx search "select_related" -l django         # BM25 + kind/title/exact re-score
-docsx search "why is my build slow" --rerank    # expand + listwise rerank
-docsx enrich -d django~6.1 --limit 200          # LLM summaries, indexed in FTS
-docsx audit                                     # corpus shape for LLM consumption
-docsx compact --dedupe --vacuum                 # junk/dup clean-up + FTS rebuild
+aemon resolve "connection pool exhausted"      # which library is this?
+aemon search "select_related" -l django         # BM25 + kind/title/exact re-score
+aemon search "why is my build slow" --rerank    # expand + listwise rerank
+aemon enrich -d django~6.1 --limit 200          # LLM summaries, indexed in FTS
+aemon audit                                     # corpus shape for LLM consumption
+aemon compact --dedupe --vacuum                 # junk/dup clean-up + FTS rebuild
 ```
 
 ## Crawling (no model, runs on a timer)
 
 ```bash
-docsx crawl add hono-docs https://hono.dev --include /docs --max-pages 250
-docsx crawl run --due-hours 12 --limit-sources 6     # one scheduled pass
-docsx crawl status
+aemon crawl add hono-docs https://hono.dev --include /docs --max-pages 250
+aemon crawl run --due-hours 12 --limit-sources 6     # one scheduled pass
+aemon crawl status
 ```
 
 A crawl is HTTP + html2text + FTS inserts — **no model, no tokens**. That is the point:
@@ -38,18 +38,18 @@ the model is spent when you ask a question; the crawler runs on a timer.
   pages first, so a repeated `--max-pages 50` pass keeps extending the corpus instead of
   re-walking the top of the site.
 
-Scheduling is in `deploy/`: `docsx-crawl.service` (oneshot, `Nice=10`, idle IO) and
-`docsx-crawl.timer` (08/12/16/20 with a 15-minute jitter). Enable with
-`systemctl --user link $PWD/deploy/*.service $PWD/deploy/*.timer && systemctl --user enable --now docsx-crawl.timer`.
+Scheduling is in `deploy/`: `aemon-crawl.service` (oneshot, `Nice=10`, idle IO) and
+`aemon-crawl.timer` (08/12/16/20 with a 15-minute jitter). Enable with
+`systemctl --user link $PWD/deploy/*.service $PWD/deploy/*.timer && systemctl --user enable --now aemon-crawl.timer`.
 
 ## The decider (`--auto`)
 
-`docsx search "..." --auto` makes one model call that returns a *plan*: which libraries
+`aemon search "..." --auto` makes one model call that returns a *plan*: which libraries
 the question is about (a preference boost, not a filter), whether the anchor index is
 useful, whether to expand the query, whether to rerank, and how wide the candidate pool
 should be. It sees the **whole library catalog** (not a BM25 shortlist — a 10-name shortlist is how
-"trap errors on exit" chose perl and erlang) plus your `~/.config/docsx/stack`
-(`$DOCSX_STACK`), a list of libraries you actually work with:
+"trap errors on exit" chose perl and erlang) plus your `~/.config/aemon/stack`
+(`$AEMON_STACK`), a list of libraries you actually work with:
 
 ```
 rust
@@ -76,16 +76,16 @@ Measured on `eval/decider.py` (39 question-shaped queries, no hints):
 | expected library as first choice | 24/39 (61 %) | **32/39 (82 %)** |
 | winning hit from the expected library | 27/39 (69 %) | **30/39 (76 %)** |
 
-`docsx resolve --auto "<question>"` asks the same model directly when you only want the
+`aemon resolve --auto "<question>"` asks the same model directly when you only want the
 shortlist.
 
 ```
-$ docsx search "why is my docker build slow" --auto
+$ aemon search "why is my docker build slow" --auto
 plan: libraries=[docker] intent=concept symbols=false expand=true rerank=true candidates=60
       — Task/diagnostic question about slow docker builds; concept search with expansion and reranking.
 ```
 
-The same client classifies chunks at ingest time (`docsx prune -d <corpus>`): `content`,
+The same client classifies chunks at ingest time (`aemon prune -d <corpus>`): `content`,
 `example`, `nav`, `boilerplate`. Non-content chunks are deleted. Labels are cached in
 `prune_state`; a truncated or unparsable answer means *keep*, never delete.
 
@@ -94,10 +94,10 @@ The same client classifies chunks at ingest time (`docsx prune -d <corpus>`): `c
 Search is not the only interface. The pattern that keeps token use sane:
 
 ```
-$ docsx outline "select_related prefetch_related" -d django~6.1
+$ aemon outline "select_related prefetch_related" -d django~6.1
   481666  django  Guides       440  Use `QuerySet.select_related()` and `prefetch_related()`
   479750  django  django.db.models  1414  `prefetch_related(*lookups)`
-$ docsx get 481666 --budget 2000
+$ aemon get 481666 --budget 2000
 ```
 
 `outline` is ~40 tokens per candidate, so the caller picks; `get` returns the **expanded
@@ -159,22 +159,50 @@ crates) the same bench reads: `hint` 26/39 (67 %) / 33/39 (85 %), `--auto` 31/39
 `--auto` reaches the right *answer* 15/15 but names the library the eval expects only 11/15:
 several libraries document the same concept (Laravel also documents middleware ordering,
 Varnish also documents `max_connections`). Without project context that ambiguity is
-irreducible — which is why `docsx resolve` exists: an agent that knows its stack should
+irreducible — which is why `aemon resolve` exists: an agent that knows its stack should
 pass `-l`, and then hit@1 is 86–93 %.
+
+## What is published, and what is not
+
+**The corpus is not redistributed.** Extracted documentation text is a derivative of
+other people's work, and a meaningful slice of it cannot be republished (Apple's terms
+forbid it; MongoDB's docs are CC BY-NC-SA; 15 DevDocs docsets self-declare proprietary).
+
+What *is* published is the recipe — `sources/` in this repository:
+
+```
+sources/sources.txt    975 corpora, one command each, with the licence that applies
+sources/sources.json   the same, structured (kind, url, path, command, licence, chunks)
+sources/rebuild.sh     the same as a runnable script (sh -n clean)
+```
+
+```bash
+aemon sources                          # print the recipe
+aemon sources --format json            # structured
+aemon sources --redistributable-only   # only the 601 that may be republished with notice
+```
+
+Licences are harvested, not guessed: DevDocs attribution strings (MIT 212, BSD 175,
+CC-BY 99, GPL 83, Apache-2.0 73, GFDL 53, CC-BY-SA 16, proprietary 15, unknown 102),
+GitHub's licence API for repo sources, crates.io metadata for the 66 crates
+(MIT OR Apache-2.0 mostly). Each line is tagged `free` / `check` / `avoid`.
+
+So anyone can rebuild this corpus with `sh sources/rebuild.sh` — under their own legal
+judgement, from the original sources — and nobody has to trust a 580 MB blob.
 
 ## Sources
 
 | source | command | what it covers |
 |---|---|---|
-| DevDocs packages | `docsx devdocs add --all` | 834 versioned docsets across languages, DBs, servers |
-| docs.rs rustdoc JSON | `docsx crate serde@0.9` | any Rust crate, exact version; facades follow their `-*` siblings |
-| git repositories | `docsx repo docker/docs --path content` | docs that only exist in a repo (markdown or HTML) |
-| `llms.txt` | `docsx llms https://nextjs.org/docs/llms.txt --name nextjs` | modern projects that publish LLM-ready docs (`-full` used automatically) |
-| npm / PyPI README | `docsx pkg prisma` / `docsx pkg pydantic --lang pypi` | the registry long tail |
-| Dash/Zeal docset | `docsx add <name>` | curated docsets outside DevDocs |
-| **Apple Developer** | `docsx apple swiftui --pages 600` | walks the JSON API tree: declarations, prose, code listings, topic lists |
+| DevDocs packages | `aemon devdocs add --all` | 834 versioned docsets across languages, DBs, servers |
+| docs.rs rustdoc JSON | `aemon crate serde@0.9` | any Rust crate, exact version; facades follow their `-*` siblings |
+| git repositories | `aemon repo docker/docs --path content` | docs that only exist in a repo (markdown or HTML) |
+| `llms.txt` | `aemon llms https://nextjs.org/docs/llms.txt --name nextjs` | modern projects that publish LLM-ready docs (`-full` used automatically) |
+| npm / PyPI README | `aemon pkg prisma` / `aemon pkg pydantic --lang pypi` | the registry long tail |
+| Dash/Zeal docset | `aemon add <name>` | curated docsets outside DevDocs |
+| **Apple Developer** | `aemon apple swiftui --pages 600` | walks the JSON API tree: declarations, prose, code listings, topic lists |
 
-`docsx repo` uses a path-scoped sparse checkout, so `--path articles` on a 2 GB
+`aemon repo` uses a path-scoped sparse checkout, so `--path articles` on a 2 GB
 repository only materialises the articles directory.
 
 Currently loaded: 942 corpora / 333 libraries — 828 DevDocs, 33 docs.rs crates, 9 git repos
@@ -194,9 +222,9 @@ A docset (the Dash/Zeal format, also what DevDocs-style tooling wraps) is:
 <Rust>.docset/Contents/Resources/Documents/**/*.html  the actual documentation
 ```
 
-`docSet.dsidx` contains **only symbol names and paths** — no prose. That is why a naive dsidx reader looks like a great "docs database" and then fails on any question not phrased as a symbol. docsx indexes both: symbol rows for exact lookups, page-body chunks for concept queries.
+`docSet.dsidx` contains **only symbol names and paths** — no prose. That is why a naive dsidx reader looks like a great "docs database" and then fails on any question not phrased as a symbol. aemon indexes both: symbol rows for exact lookups, page-body chunks for concept queries.
 
-Feeds: `https://kapeli.com/feeds/<Feed>.tgz` (e.g. `Rust`, `Bash`, `Python_3`, `PostgreSQL`). Kapeli's catalog JSON (`/feeds/zzz/versions.json`) now 301s to the Dash product page, so names must be supplied — `docsx add rust` guesses `Rust`, and `--feed` overrides.
+Feeds: `https://kapeli.com/feeds/<Feed>.tgz` (e.g. `Rust`, `Bash`, `Python_3`, `PostgreSQL`). Kapeli's catalog JSON (`/feeds/zzz/versions.json`) now 301s to the Dash product page, so names must be supplied — `aemon add rust` guesses `Rust`, and `--feed` overrides.
 
 ## Schema
 
@@ -250,7 +278,7 @@ select title, path from entries where kind like 'symbol:%' and title = 'sort_by'
 
 ## Corpus shape (LLM consumption)
 
-`docsx audit`: 2.93 M chunks (p50 397 chars, p95 1445), **41 % contain code**, 577 k chunks
+`aemon audit`: 2.93 M chunks (p50 397 chars, p95 1445), **41 % contain code**, 577 k chunks
 carry fenced code blocks, 0 % under 80 chars, no duplicate bodies, 1.75 G chars ≈ 437 M
 tokens total in 4.7 GB.
 
@@ -266,11 +294,11 @@ Reasoning models that spend the whole budget on `reasoning` are retried once wit
 ## Filling gaps from git repositories
 
 ```bash
-docsx repo docker/docs --path content --name docker-docs
-docsx repo serde-rs/serde-rs.github.io --name serde-attrs
+aemon repo docker/docs --path content --name docker-docs
+aemon repo serde-rs/serde-rs.github.io --name serde-attrs
 ```
 
-Shallow clone (cached under `~/.cache/docsx/repos`), sparse checkout, then markdown is
+Shallow clone (cached under `~/.cache/aemon/repos`), sparse checkout, then markdown is
 chunked by its own headings and HTML goes through the same extractor as DevDocs. Front
 matter, MDX imports and Hugo shortcodes are stripped; generated HTML is skipped when the
 markdown source with the same stem is present.
@@ -285,11 +313,11 @@ Out-of-corpus questions used to return *neighbours*: `trpc` → FastAPI middlewa
 `kafka` → Vert.x. The decider now reports what it cannot cover:
 
 ```
-$ docsx search "kafka consumer rebalance" --auto
+$ aemon search "kafka consumer rebalance" --auto
 COVERAGE GAP: no corpus for [kafka] — results below are neighbours, not docs for kafka
 ```
 
-Facade crates (`clap`, `sqlx`) re-export everything from sibling crates; `docsx crate`
+Facade crates (`clap`, `sqlx`) re-export everything from sibling crates; `aemon crate`
 follows `<crate>-*` siblings once and files them under the same library, so `-l clap`
 reaches `clap_derive`. A library may therefore own several corpora at the same version,
 and the default "current version" filter keeps all of them.
@@ -307,5 +335,5 @@ and the default "current version" filter keeps all of them.
   corpus was enriched and the summary column skewed ranking. Summaries are now
   display-only (bm25 weight 1.0, no heuristic boost) and `get`/`search` show them as
   a `>` line. Uniform enrichment of a whole library is the only version worth doing.
-- **MCP server** (deliberately out of scope for now):  (`docsx mcp`), which is what would let an agent replace a
+- **MCP server** (deliberately out of scope for now):  (`aemon mcp`), which is what would let an agent replace a
   hosted docs API entirely.

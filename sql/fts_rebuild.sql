@@ -1,4 +1,4 @@
--- Maintenance SQL used by `docsx compact`.
+-- Maintenance SQL used by `aemon compact`.
 -- Historical note: migrations/0003_llm_fts.sql created the same schema; migrations
 -- are frozen, so the rebuild lives here for corpus clean-ups.
 

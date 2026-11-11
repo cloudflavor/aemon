@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does the decider do its job?
 
-For every bench query, run `docsx search --auto` and read the plan from stderr:
+For every bench query, run `aemon search --auto` and read the plan from stderr:
   * is the expected library in `plan.libraries`? at position 1?
   * is the library of the winning hit the expected one?
   * what strategy did it choose (symbols / expand / rerank / candidates)?
@@ -26,7 +26,7 @@ PLAN_RE = re.compile(
 
 def run(query):
     p = subprocess.run(
-        ["docsx", "search", query, "--auto", "-n", "3", "--json"],
+        ["aemon", "search", query, "--auto", "-n", "3", "--json"],
         capture_output=True, text=True,
     )
     plan = PLAN_RE.search(p.stderr)

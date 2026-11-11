@@ -4,12 +4,12 @@
 //! publish `llms-full.txt` (Next.js, Svelte, Bun, Pydantic, tRPC), and the npm/PyPI
 //! long tail whose documentation is just a README.
 //!
-//!   docsx llms https://nextjs.org/docs/llms-full.txt --name nextjs
-//!   docsx pkg prisma            # npm README (unpkg)
-//!   docsx pkg pydantic --lang pypi
+//!   aemon llms https://nextjs.org/docs/llms-full.txt --name nextjs
+//!   aemon pkg prisma            # npm README (unpkg)
+//!   aemon pkg pydantic --lang pypi
 //!
 //! Both are plain markdown, so they go through the same heading-aware chunker as
-//! `docsx repo`.
+//! `aemon repo`.
 
 use anyhow::{bail, Result};
 use rusqlite::Connection;
@@ -21,7 +21,7 @@ use crate::store;
 
 fn client() -> Result<reqwest::blocking::Client> {
     Ok(reqwest::blocking::Client::builder()
-        .user_agent("docsx/0.1")
+        .user_agent("aemon/0.1")
         .connect_timeout(Duration::from_secs(20))
         .timeout(Duration::from_secs(180))
         .build()?)

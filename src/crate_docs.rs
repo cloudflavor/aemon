@@ -254,7 +254,7 @@ fn cache_path(name: &str, version: &str) -> PathBuf {
 
 fn http_get(url: &str) -> Result<Vec<u8>> {
     let client = reqwest::blocking::Client::builder()
-        .user_agent("docsx/0.1")
+        .user_agent("aemon/0.1")
         .connect_timeout(std::time::Duration::from_secs(20))
         .timeout(std::time::Duration::from_secs(180))
         .build()?;

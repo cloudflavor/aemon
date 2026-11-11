@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end eval for `docsx search --auto`: no -d/-l hint at all.
+"""End-to-end eval for `aemon search --auto`: no -d/-l hint at all.
 
 Checks two things per case: did the decider pick the right library, and did the
 right page make it into the top 3. Run from the repo root:
@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 
-B = "./target/release/docsx"
+B = "./target/release/aemon"
 
 # (query, acceptable libraries, page/title substrings that would answer it)
 CASES = [

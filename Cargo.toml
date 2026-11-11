@@ -1,5 +1,5 @@
 [package]
-name = "docsx"
+name = "aemon"
 version = "0.1.0"
 edition = "2021"
 description = "Extract developer docsets into a local SQLite (FTS5) database"

@@ -4,10 +4,10 @@
 //! (the pages live in `serde-rs/serde-rs.github.io`) and its Docker docset is from
 //! 2021 while Docker's real manual is markdown in `docker/docs`.
 //!
-//!   docsx repo docker/docs --path content --name docker-docs
-//!   docsx repo serde-rs/serde-rs.github.io --name serde-attrs
+//!   aemon repo docker/docs --path content --name docker-docs
+//!   aemon repo serde-rs/serde-rs.github.io --name serde-attrs
 //!
-//! A shallow clone is cached under ~/.cache/docsx/repos and re-used; `--refresh`
+//! A shallow clone is cached under ~/.cache/aemon/repos and re-used; `--refresh`
 //! pulls again. Markdown and HTML are both accepted: markdown is chunked by its own
 //! headings, HTML goes through the same extractor as DevDocs pages.
 

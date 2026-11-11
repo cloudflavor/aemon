@@ -17,17 +17,17 @@ use std::path::{Path, PathBuf};
 
 pub fn default_db_path() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join(".local/share/docsx/docsx.db")
+    PathBuf::from(home).join(".local/share/aemon/aemon.db")
 }
 
 pub fn cache_root() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join(".cache/docsx")
+    PathBuf::from(home).join(".cache/aemon")
 }
 
 pub fn docs_root() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join(".local/share/docsx/docsets")
+    PathBuf::from(home).join(".local/share/aemon/docsets")
 }
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -510,7 +510,7 @@ const STOPWORDS: &[&str] = &[
 ];
 
 /// Returns (kept, dropped). Keeping every token when everything is a stopword
-/// means `docsx search "why"` still does something sensible.
+/// means `aemon search "why"` still does something sensible.
 fn split_stopwords(tokens: &[String]) -> (Vec<String>, Vec<String>) {
     if tokens.len() == 1 {
         return (tokens.to_vec(), vec![]);

@@ -12,11 +12,11 @@
 //!  4. **Incremental.** `ETag`/`If-Modified-Since` and a content hash mean an unchanged
 //!     page costs one 304 and no writes; only changed pages are re-chunked.
 //!
-//!   docsx crawl add hono https://hono.dev --include /docs --max-pages 300
-//!   docsx crawl run --due-hours 24
-//!   docsx crawl status
+//!   aemon crawl add hono https://hono.dev --include /docs --max-pages 300
+//!   aemon crawl run --due-hours 24
+//!   aemon crawl status
 //!
-//! Scheduling: see `deploy/docsx-crawl.{service,timer}` — a user timer that runs
+//! Scheduling: see `deploy/aemon-crawl.{service,timer}` — a user timer that runs
 //! `crawl run --due-hours 24 --max-pages 200` twice a day.
 
 use anyhow::{bail, Context, Result};
@@ -122,7 +122,7 @@ pub fn remove(conn: &Connection, name: &str) -> Result<()> {
 pub fn run(conn: &mut Connection, opts: &RunOpts) -> Result<RunStats> {
     let all = sources(conn)?;
     if all.is_empty() {
-        bail!("no crawl sources; add one with `docsx crawl add <name> <base-url>`");
+        bail!("no crawl sources; add one with `aemon crawl add <name> <base-url>`");
     }
     let mut selected: Vec<Source> = all
         .into_iter()
@@ -187,7 +187,7 @@ pub fn run(conn: &mut Connection, opts: &RunOpts) -> Result<RunStats> {
 
 fn crawl_source(conn: &mut Connection, src: &Source, max_pages: usize) -> Result<(usize, usize, usize)> {
     let client = reqwest::blocking::Client::builder()
-        .user_agent("docsx-crawler/0.1 (+local documentation index)")
+        .user_agent("aemon-crawler/0.1 (+local documentation index)")
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(60))
         .build()?;
@@ -494,7 +494,7 @@ fn robots_disallow(client: &reqwest::blocking::Client, base: &str) -> Robots {
         let line = line.split('#').next().unwrap_or("").trim();
         let Some((k, v)) = line.split_once(':') else { continue };
         match k.trim().to_ascii_lowercase().as_str() {
-            "user-agent" => applies = v.trim() == "*" || v.to_ascii_lowercase().contains("docsx"),
+            "user-agent" => applies = v.trim() == "*" || v.to_ascii_lowercase().contains("aemon"),
             "disallow" if applies => {
                 let path = v.trim();
                 if !path.is_empty() {

@@ -1,0 +1,1001 @@
+# How to rebuild this documentation corpus
+#
+# The extracted text is a derivative work of the sources below, so it is not
+# redistributed. These are the sources themselves: one command per corpus.
+# Licence column: free = redistribute with notice, check = obligations apply,
+# avoid = do not redistribute.
+
+# Whole DevDocs catalog at once:
+#   aemon devdocs add --all
+
+
+## apple
+aemon apple appkit                                                                               # avoid proprietary
+aemon apple foundation                                                                           # avoid proprietary
+aemon apple swiftui                                                                              # avoid proprietary
+aemon apple uikit                                                                                # avoid proprietary
+
+## crate
+aemon crate actix-web                                                                            # check MIT OR Apache-2.0
+aemon crate anyhow                                                                               # check MIT OR Apache-2.0
+aemon crate async-trait                                                                          # check MIT OR Apache-2.0
+aemon crate axum                                                                                 # free  MIT
+aemon crate bevy                                                                                 # check MIT OR Apache-2.0
+aemon crate bevy_a11y                                                                            # check MIT OR Apache-2.0
+aemon crate bevy_animation                                                                       # check MIT OR Apache-2.0
+aemon crate bevy_animation_macros                                                                # check MIT OR Apache-2.0
+aemon crate bevy_anti_alias                                                                      # check MIT OR Apache-2.0
+aemon crate bytes                                                                                # free  MIT
+aemon crate chrono                                                                               # check MIT OR Apache-2.0
+aemon crate clap                                                                                 # check MIT OR Apache-2.0
+aemon crate clap_builder                                                                         # check MIT OR Apache-2.0
+aemon crate clap_derive                                                                          # check MIT OR Apache-2.0
+aemon crate clap_lex                                                                             # check MIT OR Apache-2.0
+aemon crate config                                                                               # check MIT OR Apache-2.0
+aemon crate criterion                                                                            # check Apache-2.0 OR MIT
+aemon crate crossbeam                                                                            # check MIT OR Apache-2.0
+aemon crate crossbeam-channel                                                                    # check MIT OR Apache-2.0
+aemon crate crossbeam-deque                                                                      # check MIT OR Apache-2.0
+aemon crate crossbeam-epoch                                                                      # check MIT OR Apache-2.0
+aemon crate crossbeam-queue                                                                      # check MIT OR Apache-2.0
+aemon crate csv                                                                                  # check Unlicense/MIT
+aemon crate dashmap                                                                              # free  MIT
+aemon crate diesel                                                                               # check MIT OR Apache-2.0
+aemon crate futures                                                                              # check MIT OR Apache-2.0
+aemon crate futures-channel                                                                      # check MIT OR Apache-2.0
+aemon crate futures-core                                                                         # check MIT OR Apache-2.0
+aemon crate futures-executor                                                                     # check MIT OR Apache-2.0
+aemon crate futures-io                                                                           # check MIT OR Apache-2.0
+aemon crate hyper                                                                                # free  MIT
+aemon crate itertools                                                                            # check MIT OR Apache-2.0
+aemon crate log                                                                                  # check MIT OR Apache-2.0
+aemon crate mockall                                                                              # check MIT OR Apache-2.0
+aemon crate once_cell                                                                            # check Apache-2.0/MIT
+aemon crate opentelemetry                                                                        # free  Apache-2.0
+aemon crate parking_lot                                                                          # check Apache-2.0 OR MIT
+aemon crate proptest                                                                             # check MIT OR Apache-2.0
+aemon crate prost                                                                                # free  Apache-2.0
+aemon crate rand                                                                                 # check MIT OR Apache-2.0
+aemon crate ratatui                                                                              # free  MIT
+aemon crate ratatui-core                                                                         # free  MIT
+aemon crate ratatui-widgets                                                                      # free  MIT
+aemon crate rayon                                                                                # check MIT OR Apache-2.0
+aemon crate regex                                                                                # check MIT OR Apache-2.0
+aemon crate reqwest                                                                              # check MIT OR Apache-2.0
+aemon crate semver                                                                               # check MIT OR Apache-2.0
+aemon crate serde                                                                                # check MIT OR Apache-2.0
+aemon crate serde_derive                                                                         # check MIT OR Apache-2.0
+aemon crate serde_json                                                                           # check MIT OR Apache-2.0
+aemon crate serde_yaml                                                                           # check MIT OR Apache-2.0
+aemon crate smol                                                                                 # check Apache-2.0 OR MIT
+aemon crate sqlx                                                                                 # check MIT OR Apache-2.0
+aemon crate sqlx-core                                                                            # check MIT OR Apache-2.0
+aemon crate sqlx-macros                                                                          # check MIT OR Apache-2.0
+aemon crate sqlx-mysql                                                                           # check MIT OR Apache-2.0
+aemon crate sqlx-postgres                                                                        # check MIT OR Apache-2.0
+aemon crate tempfile                                                                             # check MIT OR Apache-2.0
+aemon crate tokio-util                                                                           # free  MIT
+aemon crate toml                                                                                 # check MIT OR Apache-2.0
+aemon crate tonic                                                                                # free  MIT
+aemon crate tower                                                                                # free  MIT
+aemon crate tracing                                                                              # free  MIT
+aemon crate tracing-subscriber                                                                   # free  MIT
+aemon crate uuid                                                                                 # check Apache-2.0 OR MIT
+aemon crate walkdir                                                                              # check Unlicense/MIT
+
+## crawl
+# crawl: https://docs.astro.build                                                                # check unknown
+aemon crawl add astro-docs https://docs.astro.build --include /en --max-pages 250                # check unknown
+aemon crawl add aws-docs https://docs.aws.amazon.com --include /index.html --max-pages 250       # check unknown
+# crawl: https://bun.sh                                                                          # check unknown
+aemon crawl add bun-docs https://bun.sh --include /docs --max-pages 250                          # check unknown
+# crawl: https://docs.deno.com                                                                   # check unknown
+aemon crawl add deno-docs https://docs.deno.com --include / --max-pages 250                      # check unknown
+aemon crawl add docker-docs-site https://docs.docker.com --include /manuals --max-pages 250      # check unknown
+# crawl: https://orm.drizzle.team                                                                # check unknown
+aemon crawl add drizzle-docs https://orm.drizzle.team --include /docs --max-pages 250            # check unknown
+# crawl: https://fastapi.tiangolo.com                                                            # check unknown
+aemon crawl add fastapi-docs https://fastapi.tiangolo.com --include / --max-pages 250            # check unknown
+# crawl: https://helm.sh                                                                         # check unknown
+aemon crawl add helm-docs https://helm.sh --include /docs --max-pages 250                        # check unknown
+# crawl: https://hono.dev                                                                        # check unknown
+aemon crawl add hono-docs https://hono.dev --include /docs --max-pages 250                       # check unknown
+# crawl: https://kubernetes.io                                                                   # check unknown
+aemon crawl add kubernetes-site https://kubernetes.io --include /docs --max-pages 250            # check unknown
+aemon crawl add playwright-docs https://playwright.dev --include /docs --max-pages 250           # check unknown
+# crawl: https://www.prisma.io                                                                   # check unknown
+aemon crawl add prisma-docs https://www.prisma.io --include /docs --max-pages 250                # check unknown
+# crawl: https://docs.pydantic.dev                                                               # check unknown
+aemon crawl add pydantic-crawl https://docs.pydantic.dev --include /docs --max-pages 30          # check unknown
+# crawl: https://docs.pydantic.dev                                                               # check unknown
+aemon crawl add pydantic-docs https://docs.pydantic.dev --include /docs --max-pages 250          # check unknown
+# crawl: https://svelte.dev                                                                      # check unknown
+aemon crawl add svelte-docs https://svelte.dev --include /docs --max-pages 250                   # check unknown
+# crawl: https://trpc.io                                                                         # check unknown
+aemon crawl add tRPC-docs https://trpc.io --include /docs --max-pages 250                        # check unknown
+aemon crawl add tailwind-docs https://tailwindcss.com --include /docs --max-pages 250            # check unknown
+aemon crawl add terraform-docs https://developer.hashicorp.com --include /terraform --max-pages 250 # check unknown
+aemon crawl add vitest-docs https://vitest.dev --include /guide --max-pages 250                  # check unknown
+aemon crawl add zod-docs https://zod.dev --include /api --max-pages 250                          # check unknown
+
+## devdocs
+aemon devdocs add angular                                                                        # free  CC-BY
+aemon devdocs add angularjs~1.2                                                                  # free  CC-BY
+aemon devdocs add angularjs~1.3                                                                  # free  CC-BY
+aemon devdocs add angularjs~1.4                                                                  # free  CC-BY
+aemon devdocs add angularjs~1.5                                                                  # free  CC-BY
+aemon devdocs add angularjs~1.6                                                                  # free  CC-BY
+aemon devdocs add angularjs~1.7                                                                  # free  CC-BY
+aemon devdocs add angularjs~1.8                                                                  # free  CC-BY
+aemon devdocs add angular~10                                                                     # free  CC-BY
+aemon devdocs add angular~11                                                                     # free  CC-BY
+aemon devdocs add angular~12                                                                     # free  CC-BY
+aemon devdocs add angular~13                                                                     # free  CC-BY
+aemon devdocs add angular~14                                                                     # free  CC-BY
+aemon devdocs add angular~15                                                                     # free  CC-BY
+aemon devdocs add angular~16                                                                     # free  CC-BY
+aemon devdocs add angular~17                                                                     # free  CC-BY
+aemon devdocs add angular~18                                                                     # free  CC-BY
+aemon devdocs add angular~19                                                                     # free  CC-BY
+aemon devdocs add angular~2                                                                      # free  CC-BY
+aemon devdocs add angular~20                                                                     # free  CC-BY
+aemon devdocs add angular~21                                                                     # free  CC-BY
+aemon devdocs add angular~4                                                                      # free  CC-BY
+aemon devdocs add angular~5                                                                      # free  CC-BY
+aemon devdocs add angular~6                                                                      # free  CC-BY
+aemon devdocs add angular~7                                                                      # free  CC-BY
+aemon devdocs add angular~8                                                                      # free  CC-BY
+aemon devdocs add angular~9                                                                      # free  CC-BY
+aemon devdocs add ansible                                                                        # check GPL
+aemon devdocs add ansible~2.10                                                                   # check GPL
+aemon devdocs add ansible~2.11                                                                   # check GPL
+aemon devdocs add ansible~2.4                                                                    # check GPL
+aemon devdocs add ansible~2.5                                                                    # check GPL
+aemon devdocs add ansible~2.6                                                                    # check GPL
+aemon devdocs add ansible~2.7                                                                    # check GPL
+aemon devdocs add ansible~2.8                                                                    # check GPL
+aemon devdocs add ansible~2.9                                                                    # check GPL
+aemon devdocs add apache_http_server                                                             # free  Apache-2.0
+aemon devdocs add apache_pig~0.13                                                                # free  Apache-2.0
+aemon devdocs add apache_pig~0.14                                                                # free  Apache-2.0
+aemon devdocs add apache_pig~0.15                                                                # free  Apache-2.0
+aemon devdocs add apache_pig~0.16                                                                # free  Apache-2.0
+aemon devdocs add apache_pig~0.17                                                                # free  Apache-2.0
+aemon devdocs add astro                                                                          # free  MIT
+aemon devdocs add async                                                                          # free  MIT
+aemon devdocs add axios                                                                          # free  MIT
+aemon devdocs add babel~6                                                                        # free  MIT
+aemon devdocs add babel~7                                                                        # free  MIT
+aemon devdocs add backbone                                                                       # free  MIT
+aemon devdocs add bash                                                                           # check GFDL
+aemon devdocs add bazel~7                                                                        # free  CC-BY
+aemon devdocs add bazel~8                                                                        # free  CC-BY
+aemon devdocs add bazel~9                                                                        # free  CC-BY
+aemon devdocs add bluebird                                                                       # free  MIT
+aemon devdocs add bootstrap~3                                                                    # free  CC-BY
+aemon devdocs add bootstrap~4                                                                    # free  CC-BY
+aemon devdocs add bootstrap~5                                                                    # free  CC-BY
+aemon devdocs add bootstrap~6                                                                    # free  CC-BY
+aemon devdocs add bottle~0.11                                                                    # free  MIT
+aemon devdocs add bottle~0.12                                                                    # free  MIT
+aemon devdocs add bower                                                                          # free  MIT
+aemon devdocs add browser_support_tables                                                         # free  CC-BY
+aemon devdocs add c                                                                              # free  CC-BY-SA
+aemon devdocs add cakephp~2.10                                                                   # free  MIT
+aemon devdocs add cakephp~2.7                                                                    # free  MIT
+aemon devdocs add cakephp~2.8                                                                    # free  MIT
+aemon devdocs add cakephp~2.9                                                                    # free  MIT
+aemon devdocs add cakephp~3.1                                                                    # free  MIT
+aemon devdocs add cakephp~3.2                                                                    # free  MIT
+aemon devdocs add cakephp~3.3                                                                    # free  MIT
+aemon devdocs add cakephp~3.4                                                                    # free  MIT
+aemon devdocs add cakephp~3.5                                                                    # free  MIT
+aemon devdocs add cakephp~3.6                                                                    # free  MIT
+aemon devdocs add cakephp~3.7                                                                    # free  MIT
+aemon devdocs add cakephp~3.8                                                                    # free  MIT
+aemon devdocs add cakephp~3.9                                                                    # free  MIT
+aemon devdocs add cakephp~4.0                                                                    # free  MIT
+aemon devdocs add cakephp~4.1                                                                    # free  MIT
+aemon devdocs add cakephp~4.2                                                                    # free  MIT
+aemon devdocs add cakephp~4.3                                                                    # free  MIT
+aemon devdocs add cakephp~4.4                                                                    # free  MIT
+aemon devdocs add celery                                                                         # free  BSD
+aemon devdocs add chai                                                                           # free  MIT
+aemon devdocs add chef~11                                                                        # free  CC-BY
+aemon devdocs add chef~12                                                                        # free  CC-BY
+aemon devdocs add chef~16                                                                        # free  CC-BY
+aemon devdocs add chef~17                                                                        # free  CC-BY
+aemon devdocs add chef~18                                                                        # free  CC-BY
+aemon devdocs add click                                                                          # free  BSD
+aemon devdocs add clojure~1.10                                                                   # check unknown
+aemon devdocs add clojure~1.11                                                                   # check unknown
+aemon devdocs add clojure~1.7                                                                    # check unknown
+aemon devdocs add clojure~1.8                                                                    # check unknown
+aemon devdocs add clojure~1.9                                                                    # check unknown
+aemon devdocs add cmake                                                                          # free  BSD
+aemon devdocs add cmake~3.10                                                                     # free  BSD
+aemon devdocs add cmake~3.11                                                                     # free  BSD
+aemon devdocs add cmake~3.12                                                                     # free  BSD
+aemon devdocs add cmake~3.13                                                                     # free  BSD
+aemon devdocs add cmake~3.14                                                                     # free  BSD
+aemon devdocs add cmake~3.15                                                                     # free  BSD
+aemon devdocs add cmake~3.16                                                                     # free  BSD
+aemon devdocs add cmake~3.17                                                                     # free  BSD
+aemon devdocs add cmake~3.18                                                                     # free  BSD
+aemon devdocs add cmake~3.19                                                                     # free  BSD
+aemon devdocs add cmake~3.20                                                                     # free  BSD
+aemon devdocs add cmake~3.21                                                                     # free  BSD
+aemon devdocs add cmake~3.22                                                                     # free  BSD
+aemon devdocs add cmake~3.23                                                                     # free  BSD
+aemon devdocs add cmake~3.24                                                                     # free  BSD
+aemon devdocs add cmake~3.25                                                                     # free  BSD
+aemon devdocs add cmake~3.26                                                                     # free  BSD
+aemon devdocs add cmake~3.27                                                                     # free  BSD
+aemon devdocs add cmake~3.28                                                                     # free  BSD
+aemon devdocs add cmake~3.29                                                                     # free  BSD
+aemon devdocs add cmake~3.30                                                                     # free  BSD
+aemon devdocs add cmake~3.31                                                                     # free  BSD
+aemon devdocs add cmake~3.5                                                                      # free  BSD
+aemon devdocs add cmake~3.6                                                                      # free  BSD
+aemon devdocs add cmake~3.7                                                                      # free  BSD
+aemon devdocs add cmake~3.8                                                                      # free  BSD
+aemon devdocs add cmake~3.9                                                                      # free  BSD
+aemon devdocs add codeception                                                                    # free  MIT
+aemon devdocs add codeceptjs                                                                     # free  MIT
+aemon devdocs add codeigniter~3                                                                  # free  MIT
+aemon devdocs add codeigniter~4                                                                  # free  MIT
+aemon devdocs add coffeescript~1                                                                 # free  MIT
+aemon devdocs add coffeescript~2                                                                 # free  MIT
+aemon devdocs add coldfusion                                                                     # free  MIT
+aemon devdocs add composer                                                                       # free  MIT
+aemon devdocs add cordova~6                                                                      # free  Apache-2.0
+aemon devdocs add cordova~7                                                                      # free  Apache-2.0
+aemon devdocs add cordova~8                                                                      # free  Apache-2.0
+aemon devdocs add cordova~9                                                                      # free  Apache-2.0
+aemon devdocs add couchdb~3.5                                                                    # free  Apache-2.0
+aemon devdocs add cpp                                                                            # free  CC-BY-SA
+aemon devdocs add crystal                                                                        # check unknown
+aemon devdocs add css                                                                            # free  CC-BY-SA
+aemon devdocs add cyclejs                                                                        # free  MIT
+aemon devdocs add cypress                                                                        # free  MIT
+aemon devdocs add d                                                                              # check unknown
+aemon devdocs add d3~3                                                                           # free  BSD
+aemon devdocs add d3~4                                                                           # free  BSD
+aemon devdocs add d3~5                                                                           # free  BSD
+aemon devdocs add d3~6                                                                           # free  BSD
+aemon devdocs add d3~7                                                                           # free  BSD
+aemon devdocs add dart~1                                                                         # free  BSD
+aemon devdocs add dart~2                                                                         # free  BSD
+aemon devdocs add dart~3                                                                         # free  BSD
+aemon devdocs add date_fns                                                                       # free  MIT
+aemon devdocs add deno~1                                                                         # free  MIT
+aemon devdocs add deno~2                                                                         # free  MIT
+aemon devdocs add django_rest_framework                                                          # free  BSD
+aemon devdocs add django~1.10                                                                    # free  BSD
+aemon devdocs add django~1.11                                                                    # free  BSD
+aemon devdocs add django~1.8                                                                     # free  BSD
+aemon devdocs add django~1.9                                                                     # free  BSD
+aemon devdocs add django~2.0                                                                     # free  BSD
+aemon devdocs add django~2.1                                                                     # free  BSD
+aemon devdocs add django~2.2                                                                     # free  BSD
+aemon devdocs add django~3.0                                                                     # free  BSD
+aemon devdocs add django~3.1                                                                     # free  BSD
+aemon devdocs add django~3.2                                                                     # free  BSD
+aemon devdocs add django~4.0                                                                     # free  BSD
+aemon devdocs add django~4.1                                                                     # free  BSD
+aemon devdocs add django~4.2                                                                     # free  BSD
+aemon devdocs add django~5.0                                                                     # free  BSD
+aemon devdocs add django~5.1                                                                     # free  BSD
+aemon devdocs add django~5.2                                                                     # free  BSD
+aemon devdocs add django~6.0                                                                     # free  BSD
+aemon devdocs add django~6.1                                                                     # free  BSD
+aemon devdocs add dojo                                                                           # free  BSD
+aemon devdocs add dom                                                                            # free  CC-BY-SA
+aemon devdocs add drupal~7                                                                       # check GPL
+aemon devdocs add drupal~8                                                                       # check GPL
+aemon devdocs add duckdb                                                                         # free  MIT
+aemon devdocs add eigen3                                                                         # check unknown
+aemon devdocs add electron                                                                       # free  MIT
+aemon devdocs add elisp                                                                          # check GPL
+aemon devdocs add elixir~1.10                                                                    # free  Apache-2.0
+aemon devdocs add elixir~1.11                                                                    # free  Apache-2.0
+aemon devdocs add elixir~1.12                                                                    # free  Apache-2.0
+aemon devdocs add elixir~1.13                                                                    # free  Apache-2.0
+aemon devdocs add elixir~1.14                                                                    # free  Apache-2.0
+aemon devdocs add elixir~1.15                                                                    # free  Apache-2.0
+aemon devdocs add elixir~1.16                                                                    # free  Apache-2.0
+aemon devdocs add elixir~1.17                                                                    # free  Apache-2.0
+aemon devdocs add elixir~1.18                                                                    # free  Apache-2.0
+aemon devdocs add elixir~1.20                                                                    # free  Apache-2.0
+aemon devdocs add elixir~1.3                                                                     # free  Apache-2.0
+aemon devdocs add elixir~1.4                                                                     # free  Apache-2.0
+aemon devdocs add elixir~1.5                                                                     # free  Apache-2.0
+aemon devdocs add elixir~1.6                                                                     # free  Apache-2.0
+aemon devdocs add elixir~1.7                                                                     # free  Apache-2.0
+aemon devdocs add elixir~1.8                                                                     # free  Apache-2.0
+aemon devdocs add elixir~1.9                                                                     # free  Apache-2.0
+aemon devdocs add ember~2                                                                        # free  MIT
+aemon devdocs add ember~3                                                                        # free  MIT
+aemon devdocs add ember~4                                                                        # free  MIT
+aemon devdocs add enzyme                                                                         # free  MIT
+aemon devdocs add erlang~18                                                                      # free  Apache-2.0
+aemon devdocs add erlang~19                                                                      # free  Apache-2.0
+aemon devdocs add erlang~20                                                                      # free  Apache-2.0
+aemon devdocs add erlang~21                                                                      # free  Apache-2.0
+aemon devdocs add erlang~22                                                                      # free  Apache-2.0
+aemon devdocs add erlang~23                                                                      # free  Apache-2.0
+aemon devdocs add erlang~24                                                                      # free  Apache-2.0
+aemon devdocs add erlang~25                                                                      # free  Apache-2.0
+aemon devdocs add erlang~26                                                                      # free  Apache-2.0
+aemon devdocs add erlang~27                                                                      # free  Apache-2.0
+aemon devdocs add erlang~28                                                                      # free  Apache-2.0
+aemon devdocs add erlang~29                                                                      # free  Apache-2.0
+aemon devdocs add es_toolkit                                                                     # free  MIT
+aemon devdocs add esbuild                                                                        # free  MIT
+aemon devdocs add eslint                                                                         # free  MIT
+aemon devdocs add express~4                                                                      # free  CC-BY-SA
+aemon devdocs add falcon~1.2                                                                     # free  Apache-2.0
+aemon devdocs add falcon~1.3                                                                     # free  Apache-2.0
+aemon devdocs add falcon~1.4                                                                     # free  Apache-2.0
+aemon devdocs add falcon~2.0                                                                     # free  Apache-2.0
+aemon devdocs add fastapi                                                                        # free  MIT
+aemon devdocs add fish~2.2                                                                       # check GPL
+aemon devdocs add fish~2.3                                                                       # check GPL
+aemon devdocs add fish~2.4                                                                       # check GPL
+aemon devdocs add fish~2.5                                                                       # check GPL
+aemon devdocs add fish~2.6                                                                       # check GPL
+aemon devdocs add fish~2.7                                                                       # check GPL
+aemon devdocs add fish~3.0                                                                       # check GPL
+aemon devdocs add fish~3.1                                                                       # check GPL
+aemon devdocs add fish~3.2                                                                       # check GPL
+aemon devdocs add fish~3.3                                                                       # check GPL
+aemon devdocs add fish~3.4                                                                       # check GPL
+aemon devdocs add fish~3.5                                                                       # check GPL
+aemon devdocs add fish~3.6                                                                       # check GPL
+aemon devdocs add fish~3.7                                                                       # check GPL
+aemon devdocs add fish~4.0                                                                       # check GPL
+aemon devdocs add fish~4.1                                                                       # check GPL
+aemon devdocs add fish~4.2                                                                       # check GPL
+aemon devdocs add fish~4.3                                                                       # check GPL
+aemon devdocs add fish~4.4                                                                       # check GPL
+aemon devdocs add fish~4.5                                                                       # check GPL
+aemon devdocs add fish~4.6                                                                       # check GPL
+aemon devdocs add fish~4.7                                                                       # check GPL
+aemon devdocs add fish~4.8                                                                       # check GPL
+aemon devdocs add fish~4.9                                                                       # check GPL
+aemon devdocs add flask                                                                          # free  BSD
+aemon devdocs add flask~0.12                                                                     # free  BSD
+aemon devdocs add flask~1.0                                                                      # free  BSD
+aemon devdocs add flask~1.1                                                                      # free  BSD
+aemon devdocs add flask~2.0                                                                      # free  BSD
+aemon devdocs add flask~2.1                                                                      # free  BSD
+aemon devdocs add flask~2.2                                                                      # free  BSD
+aemon devdocs add flask~2.3                                                                      # free  BSD
+aemon devdocs add flask~3.0                                                                      # free  BSD
+aemon devdocs add flow                                                                           # free  MIT
+aemon devdocs add fluture                                                                        # free  MIT
+aemon devdocs add gcc~10                                                                         # check GFDL
+aemon devdocs add gcc~10_cpp                                                                     # check GFDL
+aemon devdocs add gcc~11                                                                         # check GFDL
+aemon devdocs add gcc~11_cpp                                                                     # check GFDL
+aemon devdocs add gcc~12                                                                         # check GFDL
+aemon devdocs add gcc~12_cpp                                                                     # check GFDL
+aemon devdocs add gcc~13                                                                         # check GFDL
+aemon devdocs add gcc~13_cpp                                                                     # check GFDL
+aemon devdocs add gcc~14                                                                         # check GFDL
+aemon devdocs add gcc~14_cpp                                                                     # check GFDL
+aemon devdocs add gcc~15                                                                         # check GFDL
+aemon devdocs add gcc~15_cpp                                                                     # check GFDL
+aemon devdocs add gcc~16                                                                         # check GFDL
+aemon devdocs add gcc~16_cpp                                                                     # check GFDL
+aemon devdocs add gcc~4                                                                          # check GFDL
+aemon devdocs add gcc~4_cpp                                                                      # check GFDL
+aemon devdocs add gcc~5                                                                          # check GFDL
+aemon devdocs add gcc~5_cpp                                                                      # check GFDL
+aemon devdocs add gcc~6                                                                          # check GFDL
+aemon devdocs add gcc~6_cpp                                                                      # check GFDL
+aemon devdocs add gcc~7                                                                          # check GFDL
+aemon devdocs add gcc~7_cpp                                                                      # check GFDL
+aemon devdocs add gcc~8                                                                          # check GFDL
+aemon devdocs add gcc~8_cpp                                                                      # check GFDL
+aemon devdocs add gcc~9                                                                          # check GFDL
+aemon devdocs add gcc~9_cpp                                                                      # check GFDL
+aemon devdocs add git                                                                            # check GPL
+aemon devdocs add gnu_cobol                                                                      # check GFDL
+aemon devdocs add gnu_fortran~10                                                                 # check GFDL
+aemon devdocs add gnu_fortran~11                                                                 # check GFDL
+aemon devdocs add gnu_fortran~12                                                                 # check GFDL
+aemon devdocs add gnu_fortran~13                                                                 # check GFDL
+aemon devdocs add gnu_fortran~14                                                                 # check GFDL
+aemon devdocs add gnu_fortran~4                                                                  # check GFDL
+aemon devdocs add gnu_fortran~5                                                                  # check GFDL
+aemon devdocs add gnu_fortran~6                                                                  # check GFDL
+aemon devdocs add gnu_fortran~7                                                                  # check GFDL
+aemon devdocs add gnu_fortran~8                                                                  # check GFDL
+aemon devdocs add gnu_fortran~9                                                                  # check GFDL
+aemon devdocs add gnu_make                                                                       # check GFDL
+aemon devdocs add gnuplot                                                                        # check unknown
+aemon devdocs add go                                                                             # free  CC-BY
+aemon devdocs add godot~2.1                                                                      # free  CC-BY
+aemon devdocs add godot~3.2                                                                      # free  CC-BY
+aemon devdocs add godot~3.3                                                                      # free  CC-BY
+aemon devdocs add godot~3.4                                                                      # free  CC-BY
+aemon devdocs add godot~3.5                                                                      # free  CC-BY
+aemon devdocs add godot~4.2                                                                      # free  CC-BY
+aemon devdocs add godot~4.7                                                                      # free  CC-BY
+aemon devdocs add graphite                                                                       # free  Apache-2.0
+aemon devdocs add graphviz                                                                       # check unknown
+aemon devdocs add groovy~2.4                                                                     # free  Apache-2.0
+aemon devdocs add groovy~2.5                                                                     # free  Apache-2.0
+aemon devdocs add groovy~3.0                                                                     # free  Apache-2.0
+aemon devdocs add groovy~4.0                                                                     # free  Apache-2.0
+aemon devdocs add grunt                                                                          # free  MIT
+aemon devdocs add gtk~3.20                                                                       # check GPL
+aemon devdocs add gtk~3.22                                                                       # check GPL
+aemon devdocs add gtk~3.24                                                                       # check GPL
+aemon devdocs add gtk~4.0                                                                        # check GPL
+aemon devdocs add hammerspoon                                                                    # free  MIT
+aemon devdocs add handlebars                                                                     # free  MIT
+aemon devdocs add hapi                                                                           # free  BSD
+aemon devdocs add haproxy~1.7                                                                    # check GPL
+aemon devdocs add haproxy~1.8                                                                    # check GPL
+aemon devdocs add haproxy~1.9                                                                    # check GPL
+aemon devdocs add haproxy~2.0                                                                    # check GPL
+aemon devdocs add haproxy~2.1                                                                    # check GPL
+aemon devdocs add haproxy~2.2                                                                    # check GPL
+aemon devdocs add haproxy~2.3                                                                    # check GPL
+aemon devdocs add haproxy~2.4                                                                    # check GPL
+aemon devdocs add haproxy~2.5                                                                    # check GPL
+aemon devdocs add haproxy~2.6                                                                    # check GPL
+aemon devdocs add haproxy~2.7                                                                    # check GPL
+aemon devdocs add haproxy~2.8                                                                    # check GPL
+aemon devdocs add haproxy~2.9                                                                    # check GPL
+aemon devdocs add haproxy~3.0                                                                    # check GPL
+aemon devdocs add haproxy~3.1                                                                    # check GPL
+aemon devdocs add haproxy~3.2                                                                    # check GPL
+aemon devdocs add haproxy~3.3                                                                    # check GPL
+aemon devdocs add haskell~7                                                                      # check unknown
+aemon devdocs add haskell~8                                                                      # check unknown
+aemon devdocs add haskell~9                                                                      # check unknown
+aemon devdocs add haxe                                                                           # free  MIT
+aemon devdocs add haxe~cpp                                                                       # free  MIT
+aemon devdocs add haxe~cs                                                                        # free  MIT
+aemon devdocs add haxe~eval                                                                      # free  MIT
+aemon devdocs add haxe~flash                                                                     # free  MIT
+aemon devdocs add haxe~hashlink                                                                  # free  MIT
+aemon devdocs add haxe~java                                                                      # free  MIT
+aemon devdocs add haxe~javascript                                                                # free  MIT
+aemon devdocs add haxe~lua                                                                       # free  MIT
+aemon devdocs add haxe~neko                                                                      # free  MIT
+aemon devdocs add haxe~php                                                                       # free  MIT
+aemon devdocs add haxe~python                                                                    # free  MIT
+aemon devdocs add haxe~sys                                                                       # free  MIT
+aemon devdocs add homebrew                                                                       # free  BSD
+aemon devdocs add html                                                                           # free  CC-BY-SA
+aemon devdocs add htmx                                                                           # free  BSD
+aemon devdocs add htmx~1                                                                         # free  BSD
+aemon devdocs add htmx~2                                                                         # free  BSD
+aemon devdocs add http                                                                           # check unknown
+aemon devdocs add i3                                                                             # check unknown
+aemon devdocs add immutable                                                                      # free  BSD
+aemon devdocs add influxdata                                                                     # free  MIT
+aemon devdocs add jasmine                                                                        # free  MIT
+aemon devdocs add javascript                                                                     # free  CC-BY-SA
+aemon devdocs add jekyll~3                                                                       # free  MIT
+aemon devdocs add jekyll~4                                                                       # free  MIT
+aemon devdocs add jest                                                                           # free  MIT
+aemon devdocs add jinja~2.10                                                                     # free  BSD
+aemon devdocs add jinja~2.11                                                                     # free  BSD
+aemon devdocs add jinja~2.9                                                                      # free  BSD
+aemon devdocs add jinja~3.0                                                                      # free  BSD
+aemon devdocs add jinja~3.1                                                                      # free  BSD
+aemon devdocs add joi                                                                            # free  BSD
+aemon devdocs add jq                                                                             # free  CC-BY
+aemon devdocs add jquery                                                                         # free  MIT
+aemon devdocs add jquerymobile                                                                   # free  MIT
+aemon devdocs add jqueryui                                                                       # free  MIT
+aemon devdocs add jsdoc                                                                          # free  CC-BY-SA
+aemon devdocs add julia~0.5                                                                      # free  MIT
+aemon devdocs add julia~0.6                                                                      # free  MIT
+aemon devdocs add julia~0.7                                                                      # free  MIT
+aemon devdocs add julia~1.0                                                                      # free  MIT
+aemon devdocs add julia~1.1                                                                      # free  MIT
+aemon devdocs add julia~1.10                                                                     # free  MIT
+aemon devdocs add julia~1.11                                                                     # free  MIT
+aemon devdocs add julia~1.12                                                                     # free  MIT
+aemon devdocs add julia~1.13                                                                     # free  MIT
+aemon devdocs add julia~1.2                                                                      # free  MIT
+aemon devdocs add julia~1.3                                                                      # free  MIT
+aemon devdocs add julia~1.4                                                                      # free  MIT
+aemon devdocs add julia~1.5                                                                      # free  MIT
+aemon devdocs add julia~1.6                                                                      # free  MIT
+aemon devdocs add julia~1.7                                                                      # free  MIT
+aemon devdocs add julia~1.8                                                                      # free  MIT
+aemon devdocs add julia~1.9                                                                      # free  MIT
+aemon devdocs add knockout                                                                       # free  MIT
+aemon devdocs add koa                                                                            # free  MIT
+aemon devdocs add koa~1                                                                          # free  MIT
+aemon devdocs add koa~2                                                                          # free  MIT
+aemon devdocs add kotlin~1.4                                                                     # free  Apache-2.0
+aemon devdocs add kotlin~1.6                                                                     # free  Apache-2.0
+aemon devdocs add kotlin~1.7                                                                     # free  Apache-2.0
+aemon devdocs add kotlin~1.8                                                                     # free  Apache-2.0
+aemon devdocs add kotlin~1.9                                                                     # free  Apache-2.0
+aemon devdocs add kotlin~2                                                                       # free  Apache-2.0
+aemon devdocs add kubectl                                                                        # free  CC-BY
+aemon devdocs add kubectl~1.20                                                                   # free  CC-BY
+aemon devdocs add kubernetes                                                                     # free  CC-BY
+aemon devdocs add kubernetes~1.24                                                                # free  CC-BY
+aemon devdocs add kubernetes~1.25                                                                # free  CC-BY
+aemon devdocs add kubernetes~1.26                                                                # free  CC-BY
+aemon devdocs add kubernetes~1.27                                                                # free  CC-BY
+aemon devdocs add kubernetes~1.28                                                                # free  CC-BY
+aemon devdocs add laravel~10                                                                     # free  MIT
+aemon devdocs add laravel~11                                                                     # free  MIT
+aemon devdocs add laravel~4.2                                                                    # free  MIT
+aemon devdocs add laravel~5.1                                                                    # free  MIT
+aemon devdocs add laravel~5.2                                                                    # free  MIT
+aemon devdocs add laravel~5.3                                                                    # free  MIT
+aemon devdocs add laravel~5.4                                                                    # free  MIT
+aemon devdocs add laravel~5.5                                                                    # free  MIT
+aemon devdocs add laravel~5.6                                                                    # free  MIT
+aemon devdocs add laravel~5.7                                                                    # free  MIT
+aemon devdocs add laravel~5.8                                                                    # free  MIT
+aemon devdocs add laravel~6                                                                      # free  MIT
+aemon devdocs add laravel~7                                                                      # free  MIT
+aemon devdocs add laravel~8                                                                      # free  MIT
+aemon devdocs add laravel~9                                                                      # free  MIT
+aemon devdocs add latex                                                                          # check unknown
+aemon devdocs add leaflet~1.0                                                                    # check unknown
+aemon devdocs add leaflet~1.1                                                                    # check unknown
+aemon devdocs add leaflet~1.2                                                                    # check unknown
+aemon devdocs add leaflet~1.3                                                                    # check unknown
+aemon devdocs add leaflet~1.4                                                                    # check unknown
+aemon devdocs add leaflet~1.5                                                                    # check unknown
+aemon devdocs add leaflet~1.6                                                                    # check unknown
+aemon devdocs add leaflet~1.7                                                                    # check unknown
+aemon devdocs add leaflet~1.8                                                                    # check unknown
+aemon devdocs add leaflet~1.9                                                                    # check unknown
+aemon devdocs add leaflet~2.0                                                                    # check unknown
+aemon devdocs add less~2                                                                         # free  CC-BY
+aemon devdocs add less~3                                                                         # free  CC-BY
+aemon devdocs add less~4                                                                         # free  CC-BY
+aemon devdocs add liquid                                                                         # free  MIT
+aemon devdocs add lit~1                                                                          # free  CC-BY
+aemon devdocs add lit~2                                                                          # free  CC-BY
+aemon devdocs add lit~3                                                                          # free  CC-BY
+aemon devdocs add lodash~2                                                                       # free  MIT
+aemon devdocs add lodash~3                                                                       # free  MIT
+aemon devdocs add lodash~4                                                                       # free  MIT
+aemon devdocs add love                                                                           # check GFDL
+aemon devdocs add lua~5.1                                                                        # free  MIT
+aemon devdocs add lua~5.2                                                                        # free  MIT
+aemon devdocs add lua~5.3                                                                        # free  MIT
+aemon devdocs add lua~5.4                                                                        # free  MIT
+aemon devdocs add lua~5.5                                                                        # free  MIT
+aemon devdocs add man                                                                            # check unknown
+aemon devdocs add maplibre_gl                                                                    # free  BSD
+aemon devdocs add mariadb                                                                        # free  CC-BY
+aemon devdocs add marionette~2                                                                   # free  MIT
+aemon devdocs add marionette~3                                                                   # free  MIT
+aemon devdocs add marionette~4                                                                   # free  MIT
+aemon devdocs add markdown                                                                       # free  BSD
+aemon devdocs add matplotlib                                                                     # avoid proprietary
+aemon devdocs add matplotlib~1.5                                                                 # avoid proprietary
+aemon devdocs add matplotlib~2.0                                                                 # avoid proprietary
+aemon devdocs add matplotlib~2.1                                                                 # avoid proprietary
+aemon devdocs add matplotlib~2.2                                                                 # avoid proprietary
+aemon devdocs add matplotlib~3.0                                                                 # avoid proprietary
+aemon devdocs add matplotlib~3.1                                                                 # avoid proprietary
+aemon devdocs add matplotlib~3.2                                                                 # avoid proprietary
+aemon devdocs add matplotlib~3.3                                                                 # avoid proprietary
+aemon devdocs add matplotlib~3.4                                                                 # avoid proprietary
+aemon devdocs add matplotlib~3.5                                                                 # avoid proprietary
+aemon devdocs add matplotlib~3.6                                                                 # avoid proprietary
+aemon devdocs add matplotlib~3.7                                                                 # avoid proprietary
+aemon devdocs add matplotlib~3.8                                                                 # avoid proprietary
+aemon devdocs add matplotlib~3.9                                                                 # avoid proprietary
+aemon devdocs add meteor~1.3                                                                     # free  MIT
+aemon devdocs add meteor~1.4                                                                     # free  MIT
+aemon devdocs add meteor~1.5                                                                     # free  MIT
+aemon devdocs add minitest                                                                       # free  MIT
+aemon devdocs add mocha                                                                          # free  CC-BY
+aemon devdocs add modernizr                                                                      # free  MIT
+aemon devdocs add moment                                                                         # free  MIT
+aemon devdocs add moment_timezone                                                                # free  MIT
+aemon devdocs add mongoose                                                                       # free  MIT
+aemon devdocs add nginx                                                                          # free  BSD
+aemon devdocs add nginx_lua_module                                                               # free  BSD
+aemon devdocs add nim                                                                            # free  MIT
+aemon devdocs add nim~1                                                                          # free  MIT
+aemon devdocs add nix                                                                            # check GPL
+aemon devdocs add node                                                                           # free  MIT
+aemon devdocs add node~10_lts                                                                    # free  MIT
+aemon devdocs add node~12_lts                                                                    # free  MIT
+aemon devdocs add node~14_lts                                                                    # free  MIT
+aemon devdocs add node~16_lts                                                                    # free  MIT
+aemon devdocs add node~18_lts                                                                    # free  MIT
+aemon devdocs add node~20_lts                                                                    # free  MIT
+aemon devdocs add node~22_lts                                                                    # free  MIT
+aemon devdocs add node~24_lts                                                                    # free  MIT
+aemon devdocs add node~4_lts                                                                     # free  MIT
+aemon devdocs add node~6_lts                                                                     # free  MIT
+aemon devdocs add node~8_lts                                                                     # free  MIT
+aemon devdocs add nokogiri                                                                       # free  MIT
+aemon devdocs add npm                                                                            # check unknown
+aemon devdocs add numpy~1.10                                                                     # free  BSD
+aemon devdocs add numpy~1.11                                                                     # free  BSD
+aemon devdocs add numpy~1.12                                                                     # free  BSD
+aemon devdocs add numpy~1.13                                                                     # free  BSD
+aemon devdocs add numpy~1.14                                                                     # free  BSD
+aemon devdocs add numpy~1.15                                                                     # free  BSD
+aemon devdocs add numpy~1.16                                                                     # free  BSD
+aemon devdocs add numpy~1.17                                                                     # free  BSD
+aemon devdocs add numpy~1.18                                                                     # free  BSD
+aemon devdocs add numpy~1.19                                                                     # free  BSD
+aemon devdocs add numpy~1.20                                                                     # free  BSD
+aemon devdocs add numpy~1.21                                                                     # free  BSD
+aemon devdocs add numpy~1.22                                                                     # free  BSD
+aemon devdocs add numpy~1.23                                                                     # free  BSD
+aemon devdocs add numpy~2.0                                                                      # free  BSD
+aemon devdocs add numpy~2.1                                                                      # free  BSD
+aemon devdocs add numpy~2.2                                                                      # free  BSD
+aemon devdocs add numpy~2.4                                                                      # free  BSD
+aemon devdocs add numpy~2.5                                                                      # free  BSD
+aemon devdocs add nushell                                                                        # free  MIT
+aemon devdocs add ocaml                                                                          # check unknown
+aemon devdocs add ocaml~4.14                                                                     # check unknown
+aemon devdocs add ocaml~5.0                                                                      # check unknown
+aemon devdocs add octave~10                                                                      # check unknown
+aemon devdocs add octave~11                                                                      # check unknown
+aemon devdocs add octave~5                                                                       # check unknown
+aemon devdocs add octave~6                                                                       # check unknown
+aemon devdocs add octave~7                                                                       # check unknown
+aemon devdocs add octave~8                                                                       # check unknown
+aemon devdocs add octave~9                                                                       # check unknown
+aemon devdocs add odin                                                                           # check unknown
+aemon devdocs add opengl~2.1                                                                     # check unknown
+aemon devdocs add opengl~4                                                                       # check unknown
+aemon devdocs add openjdk~11                                                                     # check GPL
+aemon devdocs add openjdk~17                                                                     # check GPL
+aemon devdocs add openjdk~21                                                                     # check GPL
+aemon devdocs add openjdk~25                                                                     # check GPL
+aemon devdocs add openjdk~8                                                                      # check GPL
+aemon devdocs add openjdk~8_gui                                                                  # check GPL
+aemon devdocs add openjdk~8_web                                                                  # check GPL
+aemon devdocs add openlayers                                                                     # free  BSD
+aemon devdocs add opentofu~1.10                                                                  # check unknown
+aemon devdocs add opentofu~1.11                                                                  # check unknown
+aemon devdocs add opentofu~1.12                                                                  # check unknown
+aemon devdocs add opentofu~1.9                                                                   # check unknown
+aemon devdocs add opentsdb                                                                       # check GPL
+aemon devdocs add padrino                                                                        # free  MIT
+aemon devdocs add pandas~0.18                                                                    # free  BSD
+aemon devdocs add pandas~0.19                                                                    # free  BSD
+aemon devdocs add pandas~0.20                                                                    # free  BSD
+aemon devdocs add pandas~0.21                                                                    # free  BSD
+aemon devdocs add pandas~0.22                                                                    # free  BSD
+aemon devdocs add pandas~0.23                                                                    # free  BSD
+aemon devdocs add pandas~0.24                                                                    # free  BSD
+aemon devdocs add pandas~0.25                                                                    # free  BSD
+aemon devdocs add pandas~1                                                                       # free  BSD
+aemon devdocs add pandas~2                                                                       # free  BSD
+aemon devdocs add pandas~3                                                                       # free  BSD
+aemon devdocs add perl~5.20                                                                      # check GPL
+aemon devdocs add perl~5.22                                                                      # check GPL
+aemon devdocs add perl~5.24                                                                      # check GPL
+aemon devdocs add perl~5.26                                                                      # check GPL
+aemon devdocs add perl~5.28                                                                      # check GPL
+aemon devdocs add perl~5.30                                                                      # check GPL
+aemon devdocs add perl~5.32                                                                      # check GPL
+aemon devdocs add perl~5.34                                                                      # check GPL
+aemon devdocs add perl~5.36                                                                      # check GPL
+aemon devdocs add perl~5.38                                                                      # check GPL
+aemon devdocs add perl~5.40                                                                      # check GPL
+aemon devdocs add perl~5.42                                                                      # check GPL
+aemon devdocs add perl~5.44                                                                      # check GPL
+aemon devdocs add phalcon~2                                                                      # free  CC-BY
+aemon devdocs add phalcon~3                                                                      # free  CC-BY
+aemon devdocs add phaser                                                                         # free  MIT
+aemon devdocs add phoenix                                                                        # check unknown
+aemon devdocs add php                                                                            # free  CC-BY
+aemon devdocs add phpunit                                                                        # free  CC-BY
+aemon devdocs add phpunit~12                                                                     # free  CC-BY
+aemon devdocs add phpunit~4                                                                      # free  CC-BY
+aemon devdocs add phpunit~5                                                                      # free  CC-BY
+aemon devdocs add phpunit~6                                                                      # free  CC-BY
+aemon devdocs add phpunit~8                                                                      # free  CC-BY
+aemon devdocs add phpunit~9                                                                      # free  CC-BY
+aemon devdocs add playwright                                                                     # free  Apache-2.0
+aemon devdocs add point_cloud_library                                                            # free  BSD
+aemon devdocs add polars                                                                         # free  MIT
+aemon devdocs add pony                                                                           # free  BSD
+aemon devdocs add postgresql~10                                                                  # check unknown
+aemon devdocs add postgresql~11                                                                  # check unknown
+aemon devdocs add postgresql~12                                                                  # check unknown
+aemon devdocs add postgresql~13                                                                  # check unknown
+aemon devdocs add postgresql~14                                                                  # check unknown
+aemon devdocs add postgresql~15                                                                  # check unknown
+aemon devdocs add postgresql~16                                                                  # check unknown
+aemon devdocs add postgresql~17                                                                  # check unknown
+aemon devdocs add postgresql~18                                                                  # check unknown
+aemon devdocs add postgresql~9.4                                                                 # check unknown
+aemon devdocs add postgresql~9.5                                                                 # check unknown
+aemon devdocs add postgresql~9.6                                                                 # check unknown
+aemon devdocs add powershell~5.1                                                                 # free  CC-BY
+aemon devdocs add powershell~7.4                                                                 # free  CC-BY
+aemon devdocs add powershell~7.5                                                                 # free  CC-BY
+aemon devdocs add powershell~7.6                                                                 # free  CC-BY
+aemon devdocs add powershell~7.7                                                                 # free  CC-BY
+aemon devdocs add powershell~scripting                                                           # free  CC-BY
+aemon devdocs add prettier                                                                       # check unknown
+aemon devdocs add pug                                                                            # free  MIT
+aemon devdocs add puppeteer                                                                      # free  Apache-2.0
+aemon devdocs add pygame                                                                         # check GPL
+aemon devdocs add pytest                                                                         # free  MIT
+aemon devdocs add python~2.7                                                                     # check unknown
+aemon devdocs add python~3.10                                                                    # check unknown
+aemon devdocs add python~3.11                                                                    # check unknown
+aemon devdocs add python~3.12                                                                    # check unknown
+aemon devdocs add python~3.13                                                                    # check unknown
+aemon devdocs add python~3.14                                                                    # check unknown
+aemon devdocs add python~3.15                                                                    # check unknown
+aemon devdocs add python~3.5                                                                     # check unknown
+aemon devdocs add python~3.6                                                                     # check unknown
+aemon devdocs add python~3.7                                                                     # check unknown
+aemon devdocs add python~3.8                                                                     # check unknown
+aemon devdocs add python~3.9                                                                     # check unknown
+aemon devdocs add pytorch~1.13                                                                   # free  BSD
+aemon devdocs add pytorch~2.0                                                                    # free  BSD
+aemon devdocs add pytorch~2.1                                                                    # free  BSD
+aemon devdocs add pytorch~2.10                                                                   # free  BSD
+aemon devdocs add pytorch~2.11                                                                   # free  BSD
+aemon devdocs add pytorch~2.12                                                                   # free  BSD
+aemon devdocs add pytorch~2.13                                                                   # free  BSD
+aemon devdocs add pytorch~2.14                                                                   # free  BSD
+aemon devdocs add pytorch~2.2                                                                    # free  BSD
+aemon devdocs add pytorch~2.3                                                                    # free  BSD
+aemon devdocs add pytorch~2.4                                                                    # free  BSD
+aemon devdocs add pytorch~2.5                                                                    # free  BSD
+aemon devdocs add pytorch~2.6                                                                    # free  BSD
+aemon devdocs add pytorch~2.7                                                                    # free  BSD
+aemon devdocs add pytorch~2.8                                                                    # free  BSD
+aemon devdocs add pytorch~2.9                                                                    # free  BSD
+aemon devdocs add q                                                                              # free  MIT
+aemon devdocs add qt~5.11                                                                        # check GFDL
+aemon devdocs add qt~5.12                                                                        # check GFDL
+aemon devdocs add qt~5.13                                                                        # check GFDL
+aemon devdocs add qt~5.14                                                                        # check GFDL
+aemon devdocs add qt~5.15                                                                        # check GFDL
+aemon devdocs add qt~5.6                                                                         # check GFDL
+aemon devdocs add qt~5.9                                                                         # check GFDL
+aemon devdocs add qt~6.0                                                                         # check GFDL
+aemon devdocs add qt~6.1                                                                         # check GFDL
+aemon devdocs add qt~6.2                                                                         # check GFDL
+aemon devdocs add qt~6.8                                                                         # check GFDL
+aemon devdocs add qt~6.9                                                                         # check GFDL
+aemon devdocs add qunit                                                                          # free  MIT
+aemon devdocs add r                                                                              # check GPL
+aemon devdocs add rabbitmq                                                                       # free  Apache-2.0
+aemon devdocs add rack                                                                           # free  MIT
+aemon devdocs add rails~4.1                                                                      # check unknown
+aemon devdocs add rails~4.2                                                                      # check unknown
+aemon devdocs add rails~5.0                                                                      # check unknown
+aemon devdocs add rails~5.1                                                                      # check unknown
+aemon devdocs add rails~5.2                                                                      # check unknown
+aemon devdocs add rails~6.0                                                                      # check unknown
+aemon devdocs add rails~6.1                                                                      # check unknown
+aemon devdocs add rails~7.0                                                                      # check unknown
+aemon devdocs add rails~7.1                                                                      # check unknown
+aemon devdocs add rails~7.2                                                                      # check unknown
+aemon devdocs add rails~8.0                                                                      # check unknown
+aemon devdocs add rails~8.1                                                                      # check unknown
+aemon devdocs add ramda                                                                          # free  MIT
+aemon devdocs add react                                                                          # free  CC-BY
+aemon devdocs add react_bootstrap                                                                # free  MIT
+aemon devdocs add react_native                                                                   # free  CC-BY
+aemon devdocs add react_router                                                                   # free  MIT
+aemon devdocs add reactivex                                                                      # free  Apache-2.0
+aemon devdocs add react~17                                                                       # free  CC-BY
+aemon devdocs add react~18                                                                       # free  CC-BY
+aemon devdocs add redis                                                                          # free  CC-BY-SA
+aemon devdocs add redux                                                                          # free  MIT
+aemon devdocs add redux~3                                                                        # free  MIT
+aemon devdocs add relay~10                                                                       # free  BSD
+aemon devdocs add relay~8                                                                        # free  BSD
+aemon devdocs add relay~9                                                                        # free  BSD
+aemon devdocs add requests                                                                       # free  Apache-2.0
+aemon devdocs add requirejs                                                                      # free  MIT
+aemon devdocs add rethinkdb~java                                                                 # free  CC-BY-SA
+aemon devdocs add rethinkdb~javascript                                                           # free  CC-BY-SA
+aemon devdocs add rethinkdb~python                                                               # free  CC-BY-SA
+aemon devdocs add rethinkdb~ruby                                                                 # free  CC-BY-SA
+aemon devdocs add ruby~2.2                                                                       # check unknown
+aemon devdocs add ruby~2.3                                                                       # check unknown
+aemon devdocs add ruby~2.4                                                                       # check unknown
+aemon devdocs add ruby~2.5                                                                       # check unknown
+aemon devdocs add ruby~2.6                                                                       # check unknown
+aemon devdocs add ruby~2.7                                                                       # check unknown
+aemon devdocs add ruby~3                                                                         # check unknown
+aemon devdocs add ruby~3.1                                                                       # check unknown
+aemon devdocs add ruby~3.2                                                                       # check unknown
+aemon devdocs add ruby~3.3                                                                       # check unknown
+aemon devdocs add ruby~3.4                                                                       # check unknown
+aemon devdocs add ruby~4.0                                                                       # check unknown
+aemon devdocs add rust                                                                           # free  Apache-2.0
+aemon devdocs add rxjs                                                                           # free  CC-BY
+aemon devdocs add saltstack                                                                      # free  Apache-2.0
+aemon devdocs add sanctuary                                                                      # free  MIT
+aemon devdocs add sanctuary_def                                                                  # free  MIT
+aemon devdocs add sanctuary_type_classes                                                         # free  MIT
+aemon devdocs add sass                                                                           # free  MIT
+aemon devdocs add scala~2.12_library                                                             # free  Apache-2.0
+aemon devdocs add scala~2.12_reflection                                                          # free  Apache-2.0
+aemon devdocs add scala~2.13_library                                                             # free  Apache-2.0
+aemon devdocs add scala~2.13_reflection                                                          # free  Apache-2.0
+aemon devdocs add scala~3                                                                        # free  Apache-2.0
+aemon devdocs add scikit_image                                                                   # free  BSD
+aemon devdocs add scikit_learn                                                                   # free  BSD
+aemon devdocs add sequelize~4                                                                    # free  MIT
+aemon devdocs add sequelize~5                                                                    # free  MIT
+aemon devdocs add sequelize~6                                                                    # free  MIT
+aemon devdocs add sinon~1                                                                        # free  BSD
+aemon devdocs add sinon~10                                                                       # free  BSD
+aemon devdocs add sinon~11                                                                       # free  BSD
+aemon devdocs add sinon~12                                                                       # free  BSD
+aemon devdocs add sinon~13                                                                       # free  BSD
+aemon devdocs add sinon~14                                                                       # free  BSD
+aemon devdocs add sinon~15                                                                       # free  BSD
+aemon devdocs add sinon~2                                                                        # free  BSD
+aemon devdocs add sinon~3                                                                        # free  BSD
+aemon devdocs add sinon~4                                                                        # free  BSD
+aemon devdocs add sinon~5                                                                        # free  BSD
+aemon devdocs add sinon~6                                                                        # free  BSD
+aemon devdocs add sinon~7                                                                        # free  BSD
+aemon devdocs add sinon~8                                                                        # free  BSD
+aemon devdocs add sinon~9                                                                        # free  BSD
+aemon devdocs add socketio~2                                                                     # free  MIT
+aemon devdocs add socketio~3                                                                     # free  MIT
+aemon devdocs add socketio~4                                                                     # free  MIT
+aemon devdocs add spring_boot                                                                    # free  Apache-2.0
+aemon devdocs add sqlite                                                                         # check unknown
+aemon devdocs add statsmodels                                                                    # free  BSD
+aemon devdocs add svelte~3                                                                       # free  MIT
+aemon devdocs add svelte~4                                                                       # free  MIT
+aemon devdocs add svg                                                                            # free  CC-BY-SA
+aemon devdocs add symfony~2.7                                                                    # free  MIT
+aemon devdocs add symfony~2.8                                                                    # free  MIT
+aemon devdocs add symfony~3.0                                                                    # free  MIT
+aemon devdocs add symfony~3.1                                                                    # free  MIT
+aemon devdocs add symfony~3.2                                                                    # free  MIT
+aemon devdocs add symfony~3.3                                                                    # free  MIT
+aemon devdocs add symfony~3.4                                                                    # free  MIT
+aemon devdocs add symfony~4.0                                                                    # free  MIT
+aemon devdocs add symfony~4.1                                                                    # free  MIT
+aemon devdocs add tailwindcss~3                                                                  # check unknown
+aemon devdocs add tanstack_query                                                                 # free  MIT
+aemon devdocs add tanstack_router                                                                # free  MIT
+aemon devdocs add tcl_tk~8.6                                                                     # check unknown
+aemon devdocs add tcl_tk~9.0                                                                     # check unknown
+aemon devdocs add tcllib                                                                         # free  BSD
+aemon devdocs add tensorflow                                                                     # free  CC-BY
+aemon devdocs add tensorflow_cpp                                                                 # free  CC-BY
+aemon devdocs add tensorflow_cpp~1.15                                                            # free  CC-BY
+aemon devdocs add tensorflow_cpp~2.3                                                             # free  CC-BY
+aemon devdocs add tensorflow_cpp~2.4                                                             # free  CC-BY
+aemon devdocs add tensorflow_cpp~2.9                                                             # free  CC-BY
+aemon devdocs add tensorflow~1.15                                                                # free  CC-BY
+aemon devdocs add tensorflow~2.3                                                                 # free  CC-BY
+aemon devdocs add tensorflow~2.4                                                                 # free  CC-BY
+aemon devdocs add tensorflow~2.9                                                                 # free  CC-BY
+aemon devdocs add terraform                                                                      # check unknown
+aemon devdocs add threejs                                                                        # free  MIT
+aemon devdocs add tokio                                                                          # free  MIT
+aemon devdocs add trio                                                                           # free  MIT
+aemon devdocs add twig~1                                                                         # free  BSD
+aemon devdocs add twig~2                                                                         # free  BSD
+aemon devdocs add twig~3                                                                         # free  BSD
+aemon devdocs add typescript                                                                     # free  Apache-2.0
+aemon devdocs add typst                                                                          # free  Apache-2.0
+aemon devdocs add underscore                                                                     # free  MIT
+aemon devdocs add vagrant                                                                        # check unknown
+aemon devdocs add valibot                                                                        # free  MIT
+aemon devdocs add varnish                                                                        # free  BSD
+aemon devdocs add vertx~3                                                                        # free  Apache-2.0
+aemon devdocs add vertx~4                                                                        # free  Apache-2.0
+aemon devdocs add vertx~5                                                                        # free  Apache-2.0
+aemon devdocs add vitest                                                                         # free  MIT
+aemon devdocs add vitest~2                                                                       # free  MIT
+aemon devdocs add vitest~3                                                                       # free  MIT
+aemon devdocs add vite~3                                                                         # free  MIT
+aemon devdocs add vite~4                                                                         # free  MIT
+aemon devdocs add vite~5                                                                         # free  MIT
+aemon devdocs add vite~6                                                                         # free  MIT
+aemon devdocs add vite~7                                                                         # free  MIT
+aemon devdocs add vue_router~3                                                                   # free  MIT
+aemon devdocs add vue_router~4                                                                   # free  MIT
+aemon devdocs add vue_router~5                                                                   # free  MIT
+aemon devdocs add vueuse                                                                         # free  MIT
+aemon devdocs add vuex~3                                                                         # free  MIT
+aemon devdocs add vuex~4                                                                         # free  MIT
+aemon devdocs add vue~1                                                                          # free  MIT
+aemon devdocs add vue~2                                                                          # free  MIT
+aemon devdocs add vue~3                                                                          # free  MIT
+aemon devdocs add vulkan                                                                         # free  CC-BY
+aemon devdocs add wagtail                                                                        # free  BSD
+aemon devdocs add wagtail~2                                                                      # free  BSD
+aemon devdocs add wagtail~3                                                                      # free  BSD
+aemon devdocs add web_extensions                                                                 # free  CC-BY-SA
+aemon devdocs add webpack~1                                                                      # free  MIT
+aemon devdocs add webpack~4                                                                      # free  CC-BY
+aemon devdocs add webpack~5                                                                      # free  CC-BY
+aemon devdocs add werkzeug                                                                       # free  BSD
+aemon devdocs add werkzeug~0.15                                                                  # free  BSD
+aemon devdocs add werkzeug~0.16                                                                  # free  BSD
+aemon devdocs add werkzeug~1.0                                                                   # free  BSD
+aemon devdocs add werkzeug~2.0                                                                   # free  BSD
+aemon devdocs add werkzeug~2.1                                                                   # free  BSD
+aemon devdocs add werkzeug~2.2                                                                   # free  BSD
+aemon devdocs add werkzeug~2.3                                                                   # free  BSD
+aemon devdocs add werkzeug~3.0                                                                   # free  BSD
+aemon devdocs add wordpress                                                                      # check GPL
+aemon devdocs add xslt_xpath                                                                     # free  CC-BY-SA
+aemon devdocs add yarn                                                                           # free  BSD
+aemon devdocs add yarn~3                                                                         # free  BSD
+aemon devdocs add yarn~classic                                                                   # free  BSD
+aemon devdocs add yii~1.1                                                                        # free  BSD
+aemon devdocs add yii~2.0                                                                        # free  BSD
+aemon devdocs add zig                                                                            # free  MIT
+aemon devdocs add zsh                                                                            # free  MIT
+
+## llms
+aemon llms https://docs.aws.amazon.com/llms-full.txt --name aws                                  # check unknown
+aemon llms https://bazel.build/llms-full.txt --name bazel-docs                                   # check unknown
+aemon llms https://bun.sh/llms-full.txt --name bun                                               # check unknown
+aemon llms https://clickhouse.com/docs/llms-full.txt --name clickhouse                           # check unknown
+aemon llms https://firebase.google.com/docs/llms.txt --name firebase                             # check unknown
+aemon llms https://hono.dev/llms-full.txt --name hono                                            # check unknown
+aemon llms https://mise.jdx.dev/llms.txt --name mise                                             # check unknown
+aemon llms https://nextjs.org/docs/llms-full.txt --name nextjs                                   # check unknown
+aemon llms https://www.prisma.io/llms-full.txt --name prisma                                     # check unknown
+aemon llms https://docs.pydantic.dev/llms-full.txt --name pydantic                               # check unknown
+aemon llms https://supabase.com/llms-full.txt --name supabase                                    # check unknown
+aemon llms https://svelte.dev/llms-full.txt --name svelte                                        # check unknown
+aemon llms https://trpc.io/llms-full.txt --name trpc                                             # check unknown
+aemon llms https://vitejs.dev/llms-full.txt --name vite                                          # check unknown
+aemon llms https://zod.dev/llms-full.txt --name zod                                              # check unknown
+
+## llms-index
+aemon llms https://deno.com/llms-full.txt --name deno                                            # check unknown
+aemon llms https://drizzle.team/llms-full.txt --name drizzle                                     # check unknown
+aemon llms https://expressjs.com/llms.txt --name express                                         # check unknown
+aemon llms https://graphql.org/llms.txt --name graphql-docs                                      # check unknown
+aemon llms https://redis.io/llms.txt --name redis-docs                                           # check unknown
+aemon llms https://ui.shadcn.com/llms.txt --name shadcn                                          # check unknown
+aemon llms https://tanstack.com/llms.txt --name tanstack                                         # check unknown
+
+## pkg
+aemon pkg graphql                                                                                # check unknown
+aemon pkg mongodb                                                                                # check unknown
+aemon pkg tailwindcss                                                                            # check unknown
+
+## repo
+aemon repo MicrosoftDocs/azure-docs --path articles --name azure-docs                            # free  CC-BY-4.0
+aemon repo bazelbuild/bazel --name bazel-repo                                                    # free  Apache-2.0
+aemon repo docker/docs --path content --name docker-docs                                         # free  Apache-2.0
+aemon repo dotnet/docs --path docs --name dotnet-docs                                            # free  CC-BY-4.0
+aemon repo elastic/docs --path shared --name elastic-docs                                        # check unknown
+aemon repo grafana/grafana --path docs/sources --name grafana-docs                               # check AGPL-3.0
+aemon repo apache/kafka --path docs --name kafka-docs                                            # free  Apache-2.0
+aemon repo Jdx/mise --path docs --name mise-repo                                                 # free  MIT
+aemon repo mongodb/docs --path content --name mongodb-docs                                       # check unknown
+aemon repo prometheus/prometheus --path docs --name prometheus                                   # free  Apache-2.0
+aemon repo prometheus/docs --path docs --name prometheus-docs                                    # free  Apache-2.0
+aemon repo rust-lang/book --path src --name rust-book                                            # check NOASSERTION
+aemon repo serde-rs/serde-rs.github.io --name serde-attrs                                        # free  CC-BY-SA-4.0
+aemon repo swiftlang/swift-book --path TSPL.docc --name swift-book                               # free  Apache-2.0
+aemon repo dtolnay/thiserror --name thiserror                                                    # free  Apache-2.0
+aemon repo tldr-pages/tldr --path pages/common --name tldr                                       # check NOASSERTION
+aemon repo tldr-pages/tldr --path pages/linux --name tldr-linux                                  # check NOASSERTION
+aemon repo tldr-pages/tldr --path pages/osx --name tldr-osx                                      # check NOASSERTION
+aemon repo vim/vim --path runtime/doc --name vim                                                 # free  Vim

@@ -1,5 +1,5 @@
 [Unit]
-Description=Run the docsx crawler four times a day
+Description=Run the aemon crawler four times a day
 
 [Timer]
 # spread over the working day, not a thundering herd at midnight
