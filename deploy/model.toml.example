@@ -1,0 +1,22 @@
+# ~/.config/aemon/model.toml
+#
+# Needed when aemon runs from a non-interactive shell — `ssh builder-host aemon search --auto`
+# never sources .zshrc, so OLLAMA_API_KEY would be absent and the decider would
+# silently fall back to the heuristic plan. Environment variables still win when set.
+
+provider = "ollama"                     # ollama | llama | strata | openai
+model = "deepseek-v4.1-flash"
+base_url = "https://ollama.com"
+
+# Prefer a key file (mode 600) over an inline key: it survives ssh, and it keeps the
+# secret out of your shell history and out of the environment of every child process.
+api_key_file = "~/.config/aemon/ollama.key"
+
+[llama]
+base_url = "http://127.0.0.1:8080"
+model = "local"
+
+[strata]
+base_url = "http://127.0.0.1:8082"
+model = "qwen3.8-flash-next-iq3_s"
+api_key_file = "~/.config/aemon/strata.key"

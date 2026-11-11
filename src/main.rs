@@ -96,6 +96,8 @@ enum Cmd {
         #[arg(long, default_value_t = 1400)]
         chunk: usize,
     },
+    /// Report what this installation can do: database, corpora, model provider, remote
+    Doctor,
     /// Serve the database over a small JSON endpoint for remote clients
     Serve {
         #[arg(long, default_value_t = "127.0.0.1:8099".to_string())]
@@ -443,7 +445,33 @@ fn main() -> Result<()> {
                 }
             );
         }
+        Cmd::Doctor => {
+            println!("db            {}", db_path.display());
+            println!(
+                "db size       {}",
+                std::fs::metadata(&db_path)
+                    .map(|m| format!("{:.1} GB", m.len() as f64 / 1e9))
+                    .unwrap_or_else(|_| "missing".into())
+            );
+            println!("corpora       {}", store::list_docs(&conn)?.len());
+            println!("model config  {}", model::describe_config());
+            match model::Provider::resolve("auto") {
+                Ok(p) => println!(
+                    "provider      {p} (base {}, key {})",
+                    p.base,
+                    if p.key.is_some() { "set" } else { "none" }
+                ),
+                Err(e) => println!("provider      unavailable: {e}"),
+            }
+            let stack = load_stack();
+            println!("stack         {}", if stack.is_empty() { "-".into() } else { stack.join(",") });
+            println!(
+                "remote        {}",
+                std::env::var("AEMON_REMOTE").unwrap_or_else(|_| "(in-process)".into())
+            );
+        }
         Cmd::Serve { bind } => serve::serve(&bind, Some(&db_path))?,
+        
         Cmd::Sources {
             format,
             redistributable_only,
@@ -867,9 +895,14 @@ fn load_stack() -> Vec<String> {
         std::fs::read_to_string(format!("{home}/.config/aemon/stack")).ok()
     });
     raw.map(|s| {
-        s.split([',', '\n'])
+        // comment lines first, then commas: splitting on commas first turned the
+        // comments into library names ("most used first.", "never a filter.")
+        s.lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .flat_map(|line| line.split(','))
             .map(|x| x.trim().to_string())
-            .filter(|x| !x.is_empty() && !x.starts_with('#'))
+            .filter(|x| !x.is_empty())
             .collect()
     })
     .unwrap_or_default()

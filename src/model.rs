@@ -11,7 +11,63 @@
 //! Keys are read from the environment and never printed or stored.
 
 use anyhow::{bail, Context, Result};
+use std::path::PathBuf;
 use std::time::Duration;
+
+/// Provider settings from `~/.config/aemon/model.toml` (or `$AEMON_MODEL_CONFIG`).
+///
+/// A file is not optional decoration: `ssh host aemon ...` runs a non-interactive shell
+/// that never sources `.zshrc`, so `OLLAMA_API_KEY` and friends are simply absent there.
+/// Environment variables still win when they exist.
+#[derive(Debug, Default, serde::Deserialize)]
+struct ModelConfig {
+    provider: Option<String>,
+    model: Option<String>,
+    base_url: Option<String>,
+    /// path to a file holding the key, mode 600 — the ssh-friendly option
+    api_key_file: Option<String>,
+    /// inline key; supported but discouraged
+    api_key: Option<String>,
+    #[serde(default)]
+    llama: Option<ProviderSection>,
+    #[serde(default)]
+    strata: Option<ProviderSection>,
+    #[serde(default)]
+    openai: Option<ProviderSection>,
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+struct ProviderSection {
+    model: Option<String>,
+    base_url: Option<String>,
+    api_key_file: Option<String>,
+    api_key: Option<String>,
+}
+
+fn config_path() -> Option<PathBuf> {
+    if let Ok(p) = std::env::var("AEMON_MODEL_CONFIG") {
+        return Some(PathBuf::from(p));
+    }
+    let home = std::env::var("HOME").ok()?;
+    Some(PathBuf::from(home).join(".config/aemon/model.toml"))
+}
+
+fn load_config() -> ModelConfig {
+    let Some(path) = config_path() else { return ModelConfig::default() };
+    let Ok(text) = std::fs::read_to_string(&path) else { return ModelConfig::default() };
+    toml::from_str(&text).unwrap_or_default()
+}
+
+fn read_key_file(path: &str) -> Option<String> {
+    let expanded = match path.strip_prefix("~/") {
+        Some(rest) => format!("{}/{}", std::env::var("HOME").ok()?, rest),
+        None => path.to_string(),
+    };
+    std::fs::read_to_string(expanded)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
 
 #[derive(Debug, Clone)]
 pub struct Provider {
@@ -29,19 +85,35 @@ impl Provider {
     /// `auto`, `ollama`, `ollama:<model>`, `llama[:<model>]`, `strata[:<model>]`,
     /// `openai:<base-url[:model]>`.
     pub fn resolve(spec: &str) -> Result<Provider> {
+        let cfg = load_config();
         let (kind, rest) = match spec.split_once(':') {
             Some((k, r)) => (k, Some(r)),
             None => (spec, None),
         };
+        // an explicit `auto` still honours a configured preferred provider
+        let auto_order: Vec<&str> = match cfg.provider.as_deref() {
+            Some("llama") => vec!["llama", "ollama", "strata"],
+            Some("strata") => vec!["strata", "ollama", "llama"],
+            Some("openai") => vec!["openai", "ollama", "llama", "strata"],
+            _ => vec!["ollama", "llama", "strata"],
+        };
         let candidates: Vec<Provider> = match kind {
-            "auto" => vec![
-                Provider::ollama(None),
-                Provider::llama(None),
-                Provider::strata(None),
-            ],
-            "ollama" => vec![Provider::ollama(rest.map(str::to_string))],
-            "llama" => vec![Provider::llama(rest.map(str::to_string))],
-            "strata" => vec![Provider::strata(rest.map(str::to_string))],
+            "auto" => auto_order
+                .iter()
+                .filter_map(|k| match *k {
+                    "ollama" => Some(Provider::ollama(None, &cfg)),
+                    "llama" => Some(Provider::llama(None, &cfg)),
+                    "strata" => Some(Provider::strata(None, &cfg)),
+                    "openai" => cfg
+                        .openai
+                        .as_ref()
+                        .map(|_| Provider::openai_from_config(&cfg)),
+                    _ => None,
+                })
+                .collect(),
+            "ollama" => vec![Provider::ollama(rest.map(str::to_string), &cfg)],
+            "llama" => vec![Provider::llama(rest.map(str::to_string), &cfg)],
+            "strata" => vec![Provider::strata(rest.map(str::to_string), &cfg)],
             "openai" => {
                 let rest = rest.context("use --provider openai:<base-url[:model]>")?;
                 let (base, model) = match rest.rsplit_once('/') {
@@ -73,19 +145,24 @@ impl Provider {
         bail!("no model provider available ({})", errors.join("; "))
     }
 
-    fn ollama(model: Option<String>) -> Provider {
+    fn ollama(model: Option<String>, cfg: &ModelConfig) -> Provider {
         Provider {
             name: "ollama".into(),
-            base: env("OLLAMA_BASE_URL").unwrap_or_else(|| "https://ollama.com".into()),
-            key: env("OLLAMA_API_KEY"),
+            base: env("OLLAMA_BASE_URL")
+                .or_else(|| cfg.base_url.clone())
+                .unwrap_or_else(|| "https://ollama.com".into()),
+            key: env("OLLAMA_API_KEY").or_else(|| key_from(cfg, None)),
             model: model
                 .or_else(|| env("OLLAMA_MODEL"))
+                .or_else(|| cfg.model.clone())
                 .unwrap_or_else(|| "deepseek-v4.1-flash".into()),
         }
     }
 
-    fn llama(model: Option<String>) -> Provider {
+    fn llama(model: Option<String>, cfg: &ModelConfig) -> Provider {
+        let section = cfg.llama.as_ref();
         let base = env("LLAMA_BASE_URL")
+            .or_else(|| section.and_then(|s| s.base_url.clone()))
             .unwrap_or_default()
             .trim_end_matches('/')
             .trim_end_matches("/v1")
@@ -93,21 +170,42 @@ impl Provider {
         Provider {
             name: "llama".into(),
             base,
-            key: env("LLAMA_API_KEY"),
+            key: env("LLAMA_API_KEY").or_else(|| key_from(cfg, section)),
             model: model
                 .or_else(|| env("LLAMA_MODEL"))
+                .or_else(|| section.and_then(|s| s.model.clone()))
                 .unwrap_or_else(|| "local".into()),
         }
     }
 
-    fn strata(model: Option<String>) -> Provider {
+    fn strata(model: Option<String>, cfg: &ModelConfig) -> Provider {
+        let section = cfg.strata.as_ref();
         Provider {
             name: "strata".into(),
-            base: env("STRATA_BASE_URL").unwrap_or_else(|| "http://127.0.0.1:8082".into()),
-            key: env("PI_DELEGATE_STRATA_API_KEY"),
+            base: env("STRATA_BASE_URL")
+                .or_else(|| section.and_then(|s| s.base_url.clone()))
+                .unwrap_or_else(|| "http://127.0.0.1:8082".into()),
+            key: env("PI_DELEGATE_STRATA_API_KEY").or_else(|| key_from(cfg, section)),
             model: model
                 .or_else(|| env("STRATA_MODEL"))
+                .or_else(|| section.and_then(|s| s.model.clone()))
                 .unwrap_or_else(|| "qwen3.8-flash-next-iq3_s".into()),
+        }
+    }
+
+    fn openai_from_config(cfg: &ModelConfig) -> Provider {
+        let section = cfg.openai.as_ref();
+        Provider {
+            name: "openai".into(),
+            base: section
+                .and_then(|s| s.base_url.clone())
+                .or_else(|| cfg.base_url.clone())
+                .unwrap_or_default(),
+            key: env("OPENAI_API_KEY").or_else(|| key_from(cfg, section)),
+            model: section
+                .and_then(|s| s.model.clone())
+                .or_else(|| cfg.model.clone())
+                .unwrap_or_else(|| "gpt-4o-mini".into()),
         }
     }
 
@@ -187,6 +285,44 @@ impl Provider {
             budget = (budget * 4).min(4096);
         }
         bail!("{} from {} ({})", last, self.name, self.model);
+    }
+}
+
+/// Key from the config: a section first, then the top-level entry.
+fn key_from(cfg: &ModelConfig, section: Option<&ProviderSection>) -> Option<String> {
+    let file = section
+        .and_then(|s| s.api_key_file.clone())
+        .or_else(|| cfg.api_key_file.clone());
+    if let Some(path) = file {
+        if let Some(k) = read_key_file(&path) {
+            return Some(k);
+        }
+    }
+    section
+        .and_then(|s| s.api_key.clone())
+        .or_else(|| cfg.api_key.clone())
+}
+
+/// Where the model configuration came from, for `aemon doctor` (never the key itself).
+pub fn describe_config() -> String {
+    let path = config_path();
+    match path {
+        Some(p) if p.is_file() => {
+            let cfg = load_config();
+            format!(
+                "{} (provider={}, model={}, key={})",
+                p.display(),
+                cfg.provider.as_deref().unwrap_or("-"),
+                cfg.model.as_deref().unwrap_or("-"),
+                if cfg.api_key_file.is_some() || cfg.api_key.is_some() {
+                    "from file"
+                } else {
+                    "from env only"
+                }
+            )
+        }
+        Some(p) => format!("{} (absent)", p.display()),
+        None => "(no config path)".into(),
     }
 }
 
