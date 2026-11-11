@@ -826,6 +826,12 @@ fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::
         });
     }
     hits.truncate(a.limit);
+    // Keep the context tight: a third hit that is five times weaker than the first
+    // mostly gives the reader something to dismiss.
+    if let Some(top) = hits.first().map(|h| h.relevance) {
+        let floor = top * 0.25;
+        hits.retain(|h| h.relevance >= floor);
+    }
     Ok(hits)
 }
 
@@ -1018,17 +1024,29 @@ fn merge_pools(
     opts: &store::SearchOpts<'_>,
 ) -> Result<Vec<store::Hit>> {
     let mut merged: HashMap<i64, store::Hit> = HashMap::new();
-    let mut add = |hits: Vec<store::Hit>, merged: &mut HashMap<i64, store::Hit>| {
-        for h in hits {
+    let mut add = |hits: Vec<store::Hit>, weight: f64, merged: &mut HashMap<i64, store::Hit>| {
+        for mut h in hits {
+            h.relevance *= weight;
             merged
                 .entry(h.id)
-                .and_modify(|e| e.relevance += h.relevance * 0.5)
+                .and_modify(|e| e.relevance += h.relevance)
                 .or_insert(h);
         }
     };
-    add(store::candidates(conn, query, opts)?, &mut merged);
+    // The user's own words keep priority; expansions add recall, not authority.
+    // Without this, "clap derive subcommand" promoted `help_expected` over
+    // `derive::Subcommand`, which the raw query finds first.
+    let own = store::candidates(conn, query, opts)?;
+    let keep: std::collections::HashSet<i64> = own.iter().take(8).map(|h| h.id).collect();
+    add(own, 1.0, &mut merged);
     for v in variants {
-        add(store::candidates(conn, v, opts)?, &mut merged);
+        add(store::candidates(conn, v, opts)?, 0.35, &mut merged);
+    }
+    // guarantee the raw query's best hits stay in the pool
+    for h in merged.values_mut() {
+        if keep.contains(&h.id) {
+            h.relevance *= 1.15;
+        }
     }
     let mut out: Vec<store::Hit> = merged.into_values().collect();
     out.sort_by(|a, b| b.relevance.partial_cmp(&a.relevance).unwrap_or(std::cmp::Ordering::Equal));

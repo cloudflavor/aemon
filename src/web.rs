@@ -46,7 +46,14 @@ pub fn ingest_llms(
 ) -> Result<Stats> {
     let (body, source) = fetch_llms(url)?;
     let corpus = name.unwrap_or_else(|| host_slug(url));
-    store_web_corpus(conn, &corpus, &source, "llms", &body, chunk)
+    // A file that only lists links is a map of the docs, not the docs themselves:
+    // label it so ranking can prefer real text (drizzle, deno and shadcn publish only this).
+    let kind = if body.len() < 60_000 && body.matches("](").count() > 20 {
+        "llms-index"
+    } else {
+        "llms"
+    };
+    store_web_corpus(conn, &corpus, &source, kind, &body, chunk)
 }
 
 fn fetch_llms(url: &str) -> Result<(String, String)> {

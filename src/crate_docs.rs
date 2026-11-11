@@ -33,15 +33,23 @@ pub fn ingest_following(
     let parent = spec.split('@').next().unwrap_or(spec).to_string();
     let mut stats = ingest(conn, spec, min_docs_chars)?;
     let mut followed = Vec::new();
-    if stats.entries < 20 && depth > 0 {
-        for sibling in reexport_siblings(spec) {
-            eprintln!("  following {sibling} (facade crate)");
-            // the sub-crate is part of the same library: `-l clap` must find its items
-            if let Ok(s) = ingest_as(conn, &sibling, min_docs_chars, Some(&parent)) {
-                followed.push(sibling);
+    if stats.entries >= 20 || depth == 0 {
+        return Ok((stats, followed));
+    }
+    for sibling in reexport_siblings(spec) {
+        // docs.rs addresses crates with hyphens; rustdoc reports them with underscores
+        let mut names = vec![sibling.replace('_', "-")];
+        if names[0] != sibling {
+            names.push(sibling.clone());
+        }
+        for name in names {
+            if let Ok(s) = ingest_as(conn, &name, min_docs_chars, Some(&parent)) {
+                eprintln!("  followed {name}: {} items", s.entries);
                 stats.pages += s.pages;
                 stats.entries += s.entries;
                 stats.skipped += s.skipped;
+                followed.push(name);
+                break;
             }
         }
     }

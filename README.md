@@ -113,7 +113,13 @@ Measured on `eval/queries.py` (15 queries, expected pages):
 | `hint` (‑l given), 39 realistic queries | 23/39 (59 %) | 30/39 (77 %) | 0.2 s |
 | `--rerank` + hint, same 39 | 30/39 (77 %) | 34/39 (87 %) | 5.6 s |
 | `--auto`, no hint at all, same 39 | **32/39 (82 %)** | **36/39 (92 %)** | 0.6 s |
-| `--auto` judged (15 queries, does the context answer?) | — | 11/15 yes-or-partial | 0.5 s |
+| `--auto` judged, 64 queries, 3 000-char context | — | **56/64 (88 %)** | 1.8 s |
+| same, 1 400-char context | — | 55/64 (86 %) | — |
+| same, 700-char context | — | 52/64 (81 %) | — |
+
+**Context budget is a quality knob**: expanding each hit to ~3 000 characters lifted judged
+quality from 81 % to 88 %. `search --md` and `get` default to 2 000; raise it rather than
+lower it.
 
 After the repo ingests (docker 20.10 -> docker-docs, serde attributes, ratatui split
 crates) the same bench reads: `hint` 26/39 (67 %) / 33/39 (85 %), `--auto` 31/39 (79 %) /
@@ -139,6 +145,12 @@ pass `-l`, and then hit@1 is 86–93 %.
 | `llms.txt` | `docsx llms https://nextjs.org/docs/llms.txt --name nextjs` | modern projects that publish LLM-ready docs (`-full` used automatically) |
 | npm / PyPI README | `docsx pkg prisma` / `docsx pkg pydantic --lang pypi` | the registry long tail |
 | Dash/Zeal docset | `docsx add <name>` | curated docsets outside DevDocs |
+
+Currently loaded: 911 corpora / 318 libraries — 828 DevDocs, 33 docs.rs crates, 9 git repos
+(docker, mongodb, kafka, grafana, prometheus, rust book, serde.rs, tldr x3, thiserror),
+19 llms.txt sites (clickhouse 29 596 chunks, mongodb-docs 188 651, supabase 9 248,
+nextjs 3 897, bun 2 730, pydantic 2 727, svelte, hono, prisma, trpc, vite, zod,
+firebase, deno, drizzle, tanstack, shadcn, redis, graphql) and 3 registry READMEs.
 
 ## Where the docs come from
 

@@ -102,11 +102,14 @@ MODES = {
 }
 
 
+BUDGET = os.environ.get("DOCSX_BENCH_BUDGET", "700")
+
+
 def run(query, library, mode, limit=3, md=True):
     args = [B, "search", query, "-n", str(limit), "--json"]
     if md:
         args.append("--md")
-        args += ["--budget", "700"]
+        args += ["--budget", BUDGET]
     if mode != "auto" and library:
         args += ["-l", library]
     args += MODES[mode]
@@ -127,7 +130,7 @@ def matches(hit, wanted):
 
 def context_for(query, library, mode, limit=3):
     """The text an agent would actually receive: expanded sections, as markdown."""
-    args = [B, "search", query, "-n", str(limit), "--md", "--budget", "700"]
+    args = [B, "search", query, "-n", str(limit), "--md", "--budget", BUDGET]
     if mode != "auto" and library:
         args += ["-l", library]
     args += MODES[mode]

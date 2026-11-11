@@ -224,21 +224,38 @@ pub fn candidates(conn: &Connection, query: &str, opts: &SearchOpts<'_>) -> Resu
         Some(latest_doc_ids(conn)?)
     };
 
-    let mut best: Vec<Hit> = Vec::new();
-    for join in [" ", " OR "] {
-        let fts = fts_query(&content, join);
-        best = run_query(
+    // Strict AND first (precise), then OR as a supplement. AND alone drops items
+    // that are exactly what was asked for but never spell out every query word:
+    // `clap derive subcommand` excluded `derive::Subcommand` because its body does
+    // not contain the literal string "clap".
+    let want = opts.candidates.max(opts.limit);
+    let and_hits = run_query(
+        conn,
+        &fts_query(&content, " "),
+        opts.doc,
+        opts.library,
+        want,
+        include_symbols,
+        opts.min_body,
+        visible.as_deref(),
+    )?;
+    let mut best = and_hits;
+    if best.len() < want / 2 {
+        let or_hits = run_query(
             conn,
-            &fts,
+            &fts_query(&content, " OR "),
             opts.doc,
             opts.library,
-            opts.candidates.max(opts.limit),
+            want,
             include_symbols,
             opts.min_body,
             visible.as_deref(),
         )?;
-        if !best.is_empty() {
-            break;
+        let mut seen: std::collections::HashSet<i64> = best.iter().map(|h| h.id).collect();
+        for h in or_hits {
+            if seen.insert(h.id) {
+                best.push(h);
+            }
         }
     }
 
@@ -281,7 +298,9 @@ pub fn candidates(conn: &Connection, query: &str, opts: &SearchOpts<'_>) -> Resu
 fn heuristic_relevance(h: &Hit, tokens: &[String]) -> f64 {
     let base = -h.score;
     let kind = h.kind.to_lowercase();
-    let kind_w = if kind.contains("error")
+    let kind_w = if kind.contains("index") {
+        0.6
+    } else if kind.contains("error")
         || kind.contains("faq")
         || kind.contains("release")
         || kind.contains("changelog")
@@ -315,6 +334,24 @@ fn heuristic_relevance(h: &Hit, tokens: &[String]) -> f64 {
     let symbol_w = if kind.starts_with("symbol") { 0.75 } else { 1.0 };
     // A verbatim identifier/flag in the body beats a page that merely repeats
     // the words often, which is how `max_connections` lost to `-N max-connections`.
+    // A rustdoc item whose own name is the query token ("Subcommand") is almost
+    // always the answer; BM25 alone put `help_expected` above it.
+    let leaf = h
+        .title
+        .rsplit("::")
+        .next()
+        .unwrap_or(&h.title)
+        .trim_end_matches("()")
+        .to_lowercase();
+    let name_w = if !leaf.is_empty()
+        && tokens
+            .iter()
+            .any(|t| t.to_lowercase().trim_end_matches("()") == leaf)
+    {
+        2.5
+    } else {
+        1.0
+    };
     let exact_w = if h.exact { 1.35 } else { 1.0 };
     // rustdoc items with one-line docs match their own name perfectly but answer
     // nothing ("fn help_expected(&self) -> bool"). Do not let them outrank prose.
@@ -326,7 +363,7 @@ fn heuristic_relevance(h: &Hit, tokens: &[String]) -> f64 {
     // `summary` is deliberately not a ranking signal: only a fraction of the corpus
     // is enriched, and letting those chunks win distorts the order (measured: judge
     // 32/39 -> 30/39). It is display metadata for the agent.
-    base * kind_w * title_w * symbol_w * exact_w * stub_w
+    base * kind_w * title_w * symbol_w * exact_w * stub_w * name_w
 }
 
 fn run_query(
