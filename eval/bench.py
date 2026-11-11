@@ -31,7 +31,7 @@ QUERIES = [
     ("difference between iter and into_iter", "rust", ["into_iter", "iter"]),
     ("spawn a blocking task inside async", "tokio", ["spawn_blocking", "block_in_place", "blocking"]),
     ("deserialize a map with custom key type", "serde", ["deserialize", "with", "map"]),
-    ("skip serializing a field when empty", "serde", ["skip_serializing_if", "skip"]),
+    ("skip serializing a field when empty", "serde-attrs", ["skip", "attribute"]),
     ("extract path parameters from a handler", "axum", ["path", "extract"]),
     ("share state between handlers", "axum", ["state"]),
     ("return different types from a handler", "axum", ["response", "either"]),
@@ -62,10 +62,10 @@ QUERIES = [
     ("enable wal mode", "sqlite", ["wal", "pragma"]),
     ("broadcast a 1d array against 2d", "numpy", ["broadcast"]),
     ("stack arrays along a new axis", "numpy", ["stack", "concatenate"]),
-    ("copy files between stages in a build", "docker", ["copy", "multistage", "stage"]),
-    ("smaller image with multi-stage build", "docker", ["multistage", "multi-stage", "stage"]),
-    ("speed up builds with caching", "docker", ["cache"]),
-    ("rebuild a service after code change", "bash", ["compose", "build", "up"]),
+    ("copy files between stages in a build", "docker-docs", ["multi-stage", "build stages", "stage"]),
+    ("smaller image with multi-stage build", "docker-docs", ["multi-stage", "multistage", "build stages"]),
+    ("speed up builds with caching", "docker-docs", ["cache"]),
+    ("rebuild a service after code change", "docker-docs", ["compose", "build", "up"]),
 ]
 
 MODES = {

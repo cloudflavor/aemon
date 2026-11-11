@@ -10,6 +10,7 @@
 
 mod crate_docs;
 mod decide;
+mod repo;
 mod devdocs;
 mod ingest;
 mod migrations;
@@ -70,6 +71,21 @@ enum Cmd {
         /// Skip items whose docs are shorter than this (signatures are kept regardless)
         #[arg(long, default_value_t = 40)]
         min_docs: usize,
+    },
+    /// Documentation from a git repository (markdown and HTML)
+    Repo {
+        /// owner/repo
+        repo: String,
+        /// Only this subdirectory of the repo
+        #[arg(long)]
+        path: Option<String>,
+        /// Corpus name (default: owner-repo)
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        refresh: bool,
+        #[arg(long, default_value_t = 1400)]
+        chunk: usize,
     },
     /// Which library does this question belong to?
     Resolve {
@@ -287,6 +303,35 @@ fn main() -> Result<()> {
             let stats = crate_docs::ingest(&mut conn, &spec, min_docs)?;
             println!(
                 "{spec}: {} modules, {} documented items{}",
+                stats.pages,
+                stats.entries,
+                if stats.skipped > 0 {
+                    format!(", {} skipped", stats.skipped)
+                } else {
+                    String::new()
+                }
+            );
+        }
+        Cmd::Repo {
+            repo,
+            path,
+            name,
+            refresh,
+            chunk,
+        } => {
+            let stats = repo::ingest(
+                &mut conn,
+                &repo::Options {
+                    repo,
+                    path,
+                    name,
+                    refresh,
+                    chunk,
+                },
+            )?;
+            println!(
+                "{}: {} files, {} chunks{}",
+                stats.pages + 0,
                 stats.pages,
                 stats.entries,
                 if stats.skipped > 0 {

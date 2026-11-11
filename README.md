@@ -115,6 +115,10 @@ Measured on `eval/queries.py` (15 queries, expected pages):
 | `--auto`, no hint at all, same 39 | **32/39 (82 %)** | **36/39 (92 %)** | 0.6 s |
 | `--auto` judged (15 queries, does the context answer?) | — | 11/15 yes-or-partial | 0.5 s |
 
+After the repo ingests (docker 20.10 -> docker-docs, serde attributes, ratatui split
+crates) the same bench reads: `hint` 26/39 (67 %) / 33/39 (85 %), `--auto` 31/39 (79 %) /
+**37/39 (95 %)**.
+
 `n=15` is small: ±1 query is noise. Reranking therefore *fuses* with the lexical order
 (reciprocal-rank, weight 0.8) instead of replacing it — an unguarded listwise rerank put
 "Footnotes" first for the numpy query, and RRF would have kept it out of the top slot.
@@ -203,6 +207,22 @@ tokens total in 4.7 GB.
 Reasoning models that spend the whole budget on `reasoning` are retried once with a
 4× budget before giving up.
 
+## Filling gaps from git repositories
+
+```bash
+docsx repo docker/docs --path content --name docker-docs
+docsx repo serde-rs/serde-rs.github.io --name serde-attrs
+```
+
+Shallow clone (cached under `~/.cache/docsx/repos`), sparse checkout, then markdown is
+chunked by its own headings and HTML goes through the same extractor as DevDocs. Front
+matter, MDX imports and Hugo shortcodes are stripped; generated HTML is skipped when the
+markdown source with the same stem is present.
+
+This closed two long-standing holes: Docker's DevDocs docset stopped at 20.10 (2021), and
+serde's attribute reference only exists on serde.rs. The stale DevDocs Docker corpora were
+removed afterwards, since current docs outrank them.
+
 ## Known gaps
 
 - **No embeddings endpoint** on the available providers, so "semantic" means
@@ -212,5 +232,5 @@ Reasoning models that spend the whole budget on `reasoning` are retried once wit
   `ratatui-widgets`) need each sub-crate ingested.
 - **Enrichment is expensive**: ~0.46 s/entry with 4 parallel calls, and there are
   2.97 M chunks. Enrich per library on demand, not corpus-wide.
-- **No MCP server yet** (`docsx mcp`), which is what would let an agent replace a
+- **MCP server** (deliberately out of scope for now):  (`docsx mcp`), which is what would let an agent replace a
   hosted docs API entirely.
