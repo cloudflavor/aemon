@@ -1,0 +1,79 @@
+//! Remote transport: the database lives on one machine, the CLI runs anywhere.
+//!
+//! Two transports, both of which simply forward the command line and return what the
+//! remote `aemon` prints:
+//!
+//!   AEMON_REMOTE=ssh://sf                 # ssh builder-host aemon <args>   (no daemon, no port)
+//!   AEMON_REMOTE=http://sf:8099           # needs `aemon serve` on sf
+//!
+//! SSH is the default recommendation: authentication is already solved by your keys,
+//! nothing listens on a port, and a query costs one exec (~50–150 ms on a LAN).
+//! HTTP exists for the case where you want concurrency or a Tailscale-fronted endpoint.
+
+use anyhow::{bail, Context, Result};
+use std::process::{Command, Stdio};
+
+/// Does this look like a remote specification?
+pub fn looks_remote(spec: &str) -> bool {
+    spec.starts_with("ssh://") || spec.starts_with("http://") || spec.starts_with("https://")
+}
+
+/// Run `aemon <args>` on the remote and stream its output back.
+pub fn run(spec: &str, args: &[String]) -> Result<i32> {
+    if let Some(target) = spec.strip_prefix("ssh://") {
+        return run_ssh(target, args);
+    }
+    if spec.starts_with("http://") || spec.starts_with("https://") {
+        return run_http(spec, args);
+    }
+    bail!("unknown remote {spec:?} (use ssh://host or http://host:port)")
+}
+
+fn run_ssh(target: &str, args: &[String]) -> Result<i32> {
+    // ssh://[user@]host[:port]
+    let (target, port) = match target.rsplit_once(':') {
+        Some((h, p)) if p.chars().all(|c| c.is_ascii_digit()) => (h, Some(p)),
+        _ => (target, None),
+    };
+    let bin = std::env::var("AEMON_REMOTE_BIN").unwrap_or_else(|_| "aemon".to_string());
+    let mut cmd = Command::new("ssh");
+    cmd.arg("-o").arg("BatchMode=yes");
+    if let Some(p) = port {
+        cmd.arg("-p").arg(p);
+    }
+    cmd.arg(target).arg(bin);
+    for a in args {
+        cmd.arg(a);
+    }
+    cmd.stdin(Stdio::inherit());
+    let status = cmd.status().with_context(|| format!("ssh {target}"))?;
+    Ok(status.code().unwrap_or(1))
+}
+
+fn run_http(base: &str, args: &[String]) -> Result<i32> {
+    let url = format!("{}/rpc", base.trim_end_matches('/'));
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(300))
+        .build()?;
+    let resp = client
+        .post(&url)
+        .json(&serde_json::json!({ "args": args }))
+        .send()
+        .with_context(|| format!("POST {url}"))?;
+    if !resp.status().is_success() {
+        bail!("{url} -> HTTP {}", resp.status());
+    }
+    #[derive(serde::Deserialize)]
+    struct Reply {
+        #[serde(default)]
+        stdout: String,
+        #[serde(default)]
+        stderr: String,
+        #[serde(default)]
+        code: i32,
+    }
+    let reply: Reply = resp.json()?;
+    print!("{}", reply.stdout);
+    eprint!("{}", reply.stderr);
+    Ok(reply.code)
+}

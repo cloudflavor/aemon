@@ -12,7 +12,9 @@ mod apple;
 mod crawl;
 mod crate_docs;
 mod decide;
+mod remote;
 mod repo;
+mod serve;
 mod web;
 mod devdocs;
 mod ingest;
@@ -93,6 +95,11 @@ enum Cmd {
         refresh: bool,
         #[arg(long, default_value_t = 1400)]
         chunk: usize,
+    },
+    /// Serve the database over a small JSON endpoint for remote clients
+    Serve {
+        #[arg(long, default_value_t = "127.0.0.1:8099".to_string())]
+        bind: String,
     },
     /// How this corpus is rebuilt from source (what we publish instead of the text)
     Sources {
@@ -367,7 +374,28 @@ enum DevdocsCmd {
 }
 
 fn main() -> Result<()> {
-    let cli = Cli::parse();
+    // Remote mode: forward the command line to the machine that owns the database.
+    // `--remote ssh://sf` or AEMON_REMOTE, so the Mac only ever runs the client.
+    let mut argv: Vec<String> = std::env::args().skip(1).collect();
+    let mut remote_spec = std::env::var("AEMON_REMOTE").ok().filter(|s| remote::looks_remote(s));
+    let mut i = 0;
+    while i < argv.len() {
+        if argv[i] == "--remote" && i + 1 < argv.len() {
+            remote_spec = Some(argv[i + 1].clone());
+            argv.drain(i..=i + 1);
+        } else if let Some(v) = argv[i].strip_prefix("--remote=") {
+            remote_spec = Some(v.to_string());
+            argv.remove(i);
+        } else {
+            i += 1;
+        }
+    }
+    if let Some(spec) = remote_spec {
+        if argv.first().map(String::as_str) != Some("serve") {
+            std::process::exit(remote::run(&spec, &argv)?);
+        }
+    }
+    let cli = Cli::parse_from(std::iter::once("aemon".to_string()).chain(argv));
     let db_path = cli.db.clone().unwrap_or_else(store::default_db_path);
     let mut conn = store::open(&db_path)?;
 
@@ -415,6 +443,7 @@ fn main() -> Result<()> {
                 }
             );
         }
+        Cmd::Serve { bind } => serve::serve(&bind, Some(&db_path))?,
         Cmd::Sources {
             format,
             redistributable_only,
@@ -649,8 +678,10 @@ fn main() -> Result<()> {
                 },
             )?;
             if hits.is_empty() {
+                // exit 2, not 0: a client over ssh/http needs to tell "nothing found"
+                // from "found nothing useful and said so on stderr"
                 eprintln!("no hits for {query:?}");
-                return Ok(());
+                std::process::exit(2);
             }
             print_hits(&conn, &hits, json, md, budget, no_expand)?;
         }
@@ -694,8 +725,10 @@ fn main() -> Result<()> {
                 return Ok(());
             }
             if hits.is_empty() {
+                // exit 2, not 0: a client over ssh/http needs to tell "nothing found"
+                // from "found nothing useful and said so on stderr"
                 eprintln!("no hits for {query:?}");
-                return Ok(());
+                std::process::exit(2);
             }
             for h in &hits {
                 println!(

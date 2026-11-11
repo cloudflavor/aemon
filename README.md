@@ -353,3 +353,13 @@ comes from and under which licence, and every corpus row keeps its own `license`
 `attribution` in the database. Third-party documentation remains the property of its
 respective owners, and a meaningful slice (Apple's frameworks, MongoDB's CC BY-NC-SA docs,
 the docsets that self-declare proprietary) must not be republished at all.
+
+## Licence
+
+Copyright 2026 CloudFlavor GmbH. Licensed under the Apache License, Version 2.0 — see
+`LICENSE` and `NOTICE`.
+
+The **documentation content is not distributed** with this software. `aemon` indexes it
+locally under your own legal judgement; `sources/sources.json` records where each corpus
+comes from and under which licence, and every corpus row keeps its own `license` and
+`attribution` in the database.
