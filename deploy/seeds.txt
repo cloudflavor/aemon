@@ -1,0 +1,20 @@
+# name            base_url                        include prefix
+hono-docs         https://hono.dev                 /docs
+zod-docs          https://zod.dev                  /api
+drizzle-docs      https://orm.drizzle.team         /docs
+tailwind-docs     https://tailwindcss.com          /docs
+vitest-docs       https://vitest.dev               /guide
+playwright-docs   https://playwright.dev           /docs
+docker-docs-site  https://docs.docker.com          /manuals
+kubernetes-site   https://kubernetes.io            /docs
+helm-docs         https://helm.sh                  /docs
+terraform-docs    https://developer.hashicorp.com  /terraform
+aws-docs          https://docs.aws.amazon.com      /index.html
+pydantic-docs     https://docs.pydantic.dev        /docs
+fastapi-docs      https://fastapi.tiangolo.com     /
+svelte-docs       https://svelte.dev               /docs
+astro-docs        https://docs.astro.build         /en
+tRPC-docs         https://trpc.io                  /docs
+prisma-docs       https://www.prisma.io            /docs
+bun-docs          https://bun.sh                   /docs
+deno-docs         https://docs.deno.com            /

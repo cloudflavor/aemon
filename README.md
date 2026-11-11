@@ -15,6 +15,33 @@ docsx audit                                     # corpus shape for LLM consumpti
 docsx compact --dedupe --vacuum                 # junk/dup clean-up + FTS rebuild
 ```
 
+## Crawling (no model, runs on a timer)
+
+```bash
+docsx crawl add hono-docs https://hono.dev --include /docs --max-pages 250
+docsx crawl run --due-hours 12 --limit-sources 6     # one scheduled pass
+docsx crawl status
+```
+
+A crawl is HTTP + html2text + FTS inserts — **no model, no tokens**. That is the point:
+the model is spent when you ask a question; the crawler runs on a timer.
+
+- **Discovery**: an explicit sitemap, `<base>/sitemap.xml`, `Sitemap:` lines in
+  `robots.txt`, `/sitemap_index.xml`, `/sitemap-0.xml` (sitemap indexes are followed two
+  levels), and finally a one-level link walk. Real numbers: kubernetes.io 6,958 URLs,
+  docs.astro.build 5,992, pydantic 2,004, helm.sh 497.
+- **Politeness**: `robots.txt` Disallow rules honoured, one request per source at a time,
+  configurable delay (default 250 ms), descriptive User-Agent.
+- **Incremental**: `ETag` / `If-Modified-Since` plus a content hash. An unchanged pass
+  costs one 304 per page and writes nothing (measured: 30 fetched, **0 changed**).
+- **Progress across runs**: unseen URLs are crawled before already-indexed ones, deepest
+  pages first, so a repeated `--max-pages 50` pass keeps extending the corpus instead of
+  re-walking the top of the site.
+
+Scheduling is in `deploy/`: `docsx-crawl.service` (oneshot, `Nice=10`, idle IO) and
+`docsx-crawl.timer` (08/12/16/20 with a 15-minute jitter). Enable with
+`systemctl --user link $PWD/deploy/*.service $PWD/deploy/*.timer && systemctl --user enable --now docsx-crawl.timer`.
+
 ## The decider (`--auto`)
 
 `docsx search "..." --auto` makes one model call that returns a *plan*: which libraries

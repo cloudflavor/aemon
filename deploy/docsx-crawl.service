@@ -1,0 +1,10 @@
+[Unit]
+Description=docsx documentation crawler (one pass over due sources)
+After=network-online.target
+
+[Service]
+Type=oneshot
+# no model involved: HTTP + html2text + SQLite only
+ExecStart=%h/.local/bin/docsx crawl run --due-hours 12 --limit-sources 6 --max-pages 250
+Nice=10
+IOSchedulingClass=idle

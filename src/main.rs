@@ -9,6 +9,7 @@
 //!   docsx audit                                 # is the corpus good for an LLM?
 
 mod apple;
+mod crawl;
 mod crate_docs;
 mod decide;
 mod repo;
@@ -88,6 +89,11 @@ enum Cmd {
         refresh: bool,
         #[arg(long, default_value_t = 1400)]
         chunk: usize,
+    },
+    /// Scheduled crawling of documentation sites (no model involved)
+    Crawl {
+        #[command(subcommand)]
+        cmd: CrawlCmd,
     },
     /// Apple Developer documentation, walked from a framework root
     Apple {
@@ -266,6 +272,47 @@ enum Cmd {
 }
 
 #[derive(Subcommand, Debug)]
+enum CrawlCmd {
+    /// Register a documentation site
+    Add {
+        /// Corpus name, e.g. hono
+        name: String,
+        /// Base URL, e.g. https://hono.dev
+        base_url: String,
+        /// Explicit sitemap (default: <base>/sitemap.xml)
+        #[arg(long)]
+        sitemap: Option<String>,
+        /// Only crawl paths with this prefix, e.g. /docs
+        #[arg(long, default_value_t = String::new())]
+        include: String,
+        /// Skip paths with this prefix
+        #[arg(long)]
+        exclude: Option<String>,
+        #[arg(long, default_value_t = 400)]
+        max_pages: usize,
+        #[arg(long, default_value_t = 250)]
+        delay_ms: u64,
+    },
+    /// Drop a source (keeps already-ingested pages)
+    Rm { name: String },
+    /// Source list with the last run
+    Status,
+    /// Crawl due sources
+    Run {
+        #[arg(long)]
+        source: Option<String>,
+        #[arg(long)]
+        max_pages: Option<usize>,
+        /// Only sources whose last run is older than this many hours
+        #[arg(long)]
+        due_hours: Option<u64>,
+        /// How many sources to process in this invocation
+        #[arg(long, default_value_t = 3)]
+        limit_sources: usize,
+    },
+}
+
+#[derive(Subcommand, Debug)]
 enum DevdocsCmd {
     /// Show the catalog (what `add --all` would fetch)
     List {
@@ -347,6 +394,74 @@ fn main() -> Result<()> {
                 }
             );
         }
+        Cmd::Crawl { cmd } => match cmd {
+            CrawlCmd::Add {
+                name,
+                base_url,
+                sitemap,
+                include,
+                exclude,
+                max_pages,
+                delay_ms,
+            } => {
+                crawl::add(
+                    &conn,
+                    &name,
+                    &base_url,
+                    sitemap.as_deref(),
+                    &include,
+                    exclude.as_deref(),
+                    max_pages,
+                    delay_ms,
+                )?;
+                println!("registered {name} -> {base_url}");
+            }
+            CrawlCmd::Rm { name } => {
+                crawl::remove(&conn, &name)?;
+                println!("removed {name}");
+            }
+            CrawlCmd::Status => {
+                let rows = crawl::status(&conn)?;
+                if rows.is_empty() {
+                    println!("no crawl sources");
+                }
+                println!(
+                    "{:<18} {:<34} {:<20} {:>6} {:>6} {:>6}",
+                    "SOURCE", "BASE URL", "LAST RUN", "SEEN", "FETCH", "CHANGED"
+                );
+                for (name, base, last, seen, new, changed) in rows {
+                    println!(
+                        "{:<18} {:<34} {:<20} {:>6} {:>6} {:>6}",
+                        name,
+                        base,
+                        last.as_deref().unwrap_or("-"),
+                        seen,
+                        new,
+                        changed
+                    );
+                }
+            }
+            CrawlCmd::Run {
+                source,
+                max_pages,
+                due_hours,
+                limit_sources,
+            } => {
+                let stats = crawl::run(
+                    &mut conn,
+                    &crawl::RunOpts {
+                        source,
+                        max_pages,
+                        due_hours,
+                        limit_sources,
+                    },
+                )?;
+                println!(
+                    "{} sources, {} urls discovered, {} fetched, {} changed, {} errors",
+                    stats.sources, stats.discovered, stats.fetched, stats.changed, stats.errors
+                );
+            }
+        },
         Cmd::Apple {
             framework,
             pages,
