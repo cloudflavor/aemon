@@ -1,0 +1,55 @@
+//! Schema migrations.
+//!
+//! The SQL lives in `migrations/NNNN_name.sql`, one file per version, applied in
+//! order and recorded in SQLite's `user_version` pragma. Adding a column means
+//! adding a file, never editing shipped SQL.
+
+use anyhow::{Context, Result};
+use rusqlite::Connection;
+
+const MIGRATIONS: &[(i64, &str, &str)] = &[
+    (
+        1,
+        "0001_init",
+        include_str!("../migrations/0001_init.sql"),
+    ),
+    (
+        2,
+        "0002_devdocs",
+        include_str!("../migrations/0002_devdocs.sql"),
+    ),
+    (
+        3,
+        "0003_llm_fts",
+        include_str!("../migrations/0003_llm_fts.sql"),
+    ),
+    (
+        4,
+        "0004_expand",
+        include_str!("../migrations/0004_expand.sql"),
+    ),
+    (
+        5,
+        "0005_decide",
+        include_str!("../migrations/0005_decide.sql"),
+    ),
+];
+
+pub fn migrate(conn: &Connection) -> Result<()> {
+    let current: i64 = conn.query_row("pragma user_version", [], |r| r.get(0))?;
+    for (version, name, sql) in MIGRATIONS {
+        if *version <= current {
+            continue;
+        }
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(sql)
+            .with_context(|| format!("applying migration {name}"))?;
+        tx.pragma_update(None, "user_version", *version)?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+pub fn latest() -> i64 {
+    MIGRATIONS.last().map(|m| m.0).unwrap_or(0)
+}
