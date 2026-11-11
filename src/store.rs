@@ -166,6 +166,9 @@ pub struct Hit {
     pub summary: Option<String>,
     #[serde(skip)]
     pub exact: bool,
+    /// share of the source corpus that has an LLM summary (0.0–1.0)
+    #[serde(skip)]
+    pub coverage: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -398,7 +401,8 @@ fn run_query(
                snippet(entries_fts, 0, '⟦', '⟧', ' … ', 24) as snip,
                e.summary,
                instr(e.body, ?6) > 0,
-               length(e.body)
+               length(e.body),
+               coalesce(d.summary_coverage, 0.0)
           from entries_fts
           join entries e on e.id = entries_fts.rowid
           join docs d on d.id = e.doc_id
@@ -445,6 +449,7 @@ fn run_query(
             summary: r.get(9)?,
             exact: r.get::<_, i64>(10)? != 0,
             body_chars: r.get::<_, i64>(11)? as usize,
+            coverage: r.get::<_, f64>(12)?,
         })
     })?;
     let mut out = Vec::new();
@@ -817,6 +822,17 @@ pub fn set_summary(conn: &Connection, entry_id: i64, summary: &str) -> Result<()
         params![entry_id, summary],
     )?;
     Ok(())
+}
+
+/// Recompute and store how much of one corpus is summarised.
+pub fn refresh_summary_coverage(conn: &Connection, doc: &str) -> Result<f64> {
+    let (total, done) = enrich_progress(conn, doc)?;
+    let cov = if total == 0 { 0.0 } else { done as f64 / total as f64 };
+    conn.execute(
+        "update docs set summary_coverage = ?2 where name = ?1",
+        params![doc, cov],
+    )?;
+    Ok(cov)
 }
 
 pub fn enrich_progress(conn: &Connection, doc: &str) -> Result<(i64, i64)> {

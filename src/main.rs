@@ -804,6 +804,10 @@ fn main() -> Result<()> {
                     h.body_chars,
                     text::one_line(&h.title)
                 );
+                if let Some(sum) = &h.summary {
+                    let brief = text::one_line(&text::clean_noise(sum));
+                    println!("                     └ {}", truncate(&brief, 120));
+                }
             }
             eprintln!(
                 "{} hits · `aemon get <id>` for the section, `--budget N` to widen",
@@ -1442,12 +1446,17 @@ fn enrich_cmd(
         }
     };
 
-    let provider = if provider_spec == "auto" {
-        model::Provider::for_role("enrich")?
+    // a dry run only needs the database: do not require a reachable model to count rows
+    let provider = if dry_run {
+        None
+    } else if provider_spec == "auto" {
+        Some(model::Provider::for_role("enrich")?)
     } else {
-        model::Provider::resolve(provider_spec)?
+        Some(model::Provider::resolve(provider_spec)?)
     };
-    eprintln!("enriching with {provider} (role: enrich)");
+    if let Some(p) = &provider {
+        eprintln!("enriching with {p} (role: enrich)");
+    }
 
     for corpus in targets {
         let (total, done) = store::enrich_progress(conn, &corpus)?;
@@ -1468,6 +1477,7 @@ fn enrich_cmd(
             continue;
         }
         let started = std::time::Instant::now();
+        let provider = provider.clone().expect("provider present unless dry run");
         let mut ok = 0usize;
         // Small batches keep the write transactions short.
         for chunk in batch.chunks(jobs.max(1) * 4) {
@@ -1502,9 +1512,11 @@ fn enrich_cmd(
             }
             tx.commit()?;
             ok += done_this_round.len();
+            let cov = store::refresh_summary_coverage(conn, &corpus)?;
             eprintln!(
-                "  {ok}/{} summarized ({:.1}s)",
+                "  {ok}/{} summarized, corpus coverage {:.1}% ({:.1}s)",
                 batch.len(),
+                cov * 100.0,
                 started.elapsed().as_secs_f64()
             );
         }
