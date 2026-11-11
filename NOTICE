@@ -1,0 +1,23 @@
+aemon
+Copyright 2026 CloudFlavor GmbH
+
+This product includes software developed at CloudFlavor GmbH
+(https://cloudflavor.io).
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+Documentation content is NOT distributed with this software. `aemon` indexes
+documentation locally; the sources and their licences are recorded in
+sources/sources.json, and each corpus keeps its own licence in the database
+(`docs.license`, `docs.attribution`). Third-party documentation remains under
+the terms of its respective owner.

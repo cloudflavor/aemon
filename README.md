@@ -1,5 +1,9 @@
 # aemon
 
+Local documentation corpus for coding agents: 956 versioned documentations, 347 libraries,
+7.6 M chunks in one SQLite file, queried in ~10 ms, with a decision model that picks the
+library and a crawler that keeps sources current without spending tokens.
+
 Extracts developer docsets (Dash/Zeal format) into a **single local SQLite file** with an FTS5 index. No server, no API key, no tokens spent.
 
 ```
@@ -337,3 +341,15 @@ and the default "current version" filter keeps all of them.
   a `>` line. Uniform enrichment of a whole library is the only version worth doing.
 - **MCP server** (deliberately out of scope for now):  (`aemon mcp`), which is what would let an agent replace a
   hosted docs API entirely.
+
+## Licence
+
+Copyright 2026 CloudFlavor GmbH. Licensed under the Apache License, Version 2.0 — see
+`LICENSE` and `NOTICE`.
+
+The **documentation content is not distributed** with this software. `aemon` indexes it
+locally under your own legal judgement; `sources/sources.json` records where each corpus
+comes from and under which licence, and every corpus row keeps its own `license` and
+`attribution` in the database. Third-party documentation remains the property of its
+respective owners, and a meaningful slice (Apple's frameworks, MongoDB's CC BY-NC-SA docs,
+the docsets that self-declare proprietary) must not be republished at all.

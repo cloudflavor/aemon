@@ -2,7 +2,11 @@
 name = "aemon"
 version = "0.1.0"
 edition = "2021"
-description = "Extract developer docsets into a local SQLite (FTS5) database"
+description = "Local documentation corpus with SQLite/FTS5 retrieval and model-assisted routing"
+license = "Apache-2.0"
+authors = ["CloudFlavor GmbH <info@cloudflavor.io>"]
+repository = "https://git.example.com/cloudflavor/aemon"
+readme = "README.md"
 
 [dependencies]
 anyhow = "1"
