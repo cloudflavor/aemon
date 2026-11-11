@@ -96,6 +96,11 @@ enum Cmd {
         #[arg(long, default_value_t = 1400)]
         chunk: usize,
     },
+    /// List configured models and the roles that use them
+    Models {
+        #[arg(long)]
+        json: bool,
+    },
     /// Report what this installation can do: database, corpora, model provider, remote
     Doctor,
     /// Serve the database over a small JSON endpoint for remote clients
@@ -444,6 +449,34 @@ fn main() -> Result<()> {
                     String::new()
                 }
             );
+        }
+        Cmd::Models { json } => {
+            let rows = model::listing();
+            if json {
+                println!("{}", serde_json::to_string_pretty(&rows)?);
+            } else if rows.is_empty() {
+                println!("no [models.*] configured in {}", model::describe_config());
+            } else {
+                println!(
+                    "{:<12} {:<8} {:<26} {:<30} {:<9} {:<9} {}",
+                    "NAME", "PROVIDER", "MODEL", "BASE", "KEY", "REACHABLE", "ROLES"
+                );
+                for r in rows {
+                    println!(
+                        "{:<12} {:<8} {:<26} {:<30} {:<9} {:<9} {}",
+                        r["name"].as_str().unwrap_or("-"),
+                        r["provider"].as_str().unwrap_or("-"),
+                        r["model"].as_str().unwrap_or("-"),
+                        r["base_url"].as_str().unwrap_or("-"),
+                        r["key"].as_str().unwrap_or("-"),
+                        if r["reachable"].as_bool().unwrap_or(false) { "yes" } else { "no" },
+                        r["roles"]
+                            .as_array()
+                            .map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(","))
+                            .unwrap_or_default()
+                    );
+                }
+            }
         }
         Cmd::Doctor => {
             println!("db            {}", db_path.display());
@@ -938,10 +971,28 @@ struct SearchArgs {
 fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::Hit>> {
     let query = &a.query;
     let mut provider: Option<model::Provider> = None;
+    let mut rerank_provider: Option<model::Provider> = None;
     if a.auto || a.rerank.is_some() {
-        match model::Provider::resolve(a.rerank.as_deref().unwrap_or("auto")) {
-            Ok(p) => provider = Some(p),
-            Err(e) => eprintln!("no model provider ({e:#}); lexical only"),
+        // an explicit --rerank <spec> pins both steps; otherwise each step takes its
+        // configured role, so the decider can be local while the reranker is remote
+        match a.rerank.as_deref() {
+            Some(spec) => match model::Provider::resolve(spec) {
+                Ok(p) => {
+                    provider = Some(p.clone());
+                    rerank_provider = Some(p);
+                }
+                Err(e) => eprintln!("no model provider ({e:#}); lexical only"),
+            },
+            None => {
+                match model::Provider::for_role("decider") {
+                    Ok(p) => provider = Some(p),
+                    Err(e) => eprintln!("decider unavailable ({e:#}); using the heuristic plan"),
+                }
+                match model::Provider::for_role("rerank") {
+                    Ok(p) => rerank_provider = Some(p),
+                    Err(e) => eprintln!("rerank model unavailable ({e:#}); keeping lexical order"),
+                }
+            }
         }
     }
 
@@ -1075,7 +1126,7 @@ fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::
 
     let do_rerank = plan.as_ref().map(|p| p.rerank).unwrap_or(a.rerank.is_some());
     if do_rerank {
-        if let Some(p) = &provider {
+        if let Some(p) = &rerank_provider {
             let pool = hits.len();
             match rerank_hits(conn, query, &mut hits, p, a.no_cache) {
                 Ok(_) => eprintln!("reranked {pool} candidates with {p}"),
@@ -1391,8 +1442,12 @@ fn enrich_cmd(
         }
     };
 
-    let provider = model::Provider::resolve(provider_spec)?;
-    eprintln!("enriching with {provider}");
+    let provider = if provider_spec == "auto" {
+        model::Provider::for_role("enrich")?
+    } else {
+        model::Provider::resolve(provider_spec)?
+    };
+    eprintln!("enriching with {provider} (role: enrich)");
 
     for corpus in targets {
         let (total, done) = store::enrich_progress(conn, &corpus)?;

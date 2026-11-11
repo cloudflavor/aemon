@@ -1,22 +1,38 @@
-# ~/.config/aemon/model.toml
+# ~/.config/aemon/model.toml      (mode 600 if you inline a key)
 #
-# Needed when aemon runs from a non-interactive shell — `ssh builder-host aemon search --auto`
-# never sources .zshrc, so OLLAMA_API_KEY would be absent and the decider would
-# silently fall back to the heuristic plan. Environment variables still win when set.
+# Why a file and not just environment variables: `ssh builder-host aemon search --auto` runs a
+# non-interactive shell that never sources .zshrc, so OLLAMA_API_KEY is absent there and
+# the decider would silently fall back to the heuristic plan. Environment variables still
+# take precedence when they are set.
 
-provider = "ollama"                     # ollama | llama | strata | openai
+default = "remote"                 # used when a role names no model
+
+[models.remote]
+provider = "ollama"                # ollama | llama | strata | openai (any OpenAI-compatible)
 model = "deepseek-v4.1-flash"
 base_url = "https://ollama.com"
-
-# Prefer a key file (mode 600) over an inline key: it survives ssh, and it keeps the
-# secret out of your shell history and out of the environment of every child process.
 api_key_file = "~/.config/aemon/ollama.key"
 
-[llama]
-base_url = "http://127.0.0.1:8080"
-model = "local"
-
-[strata]
-base_url = "http://127.0.0.1:8082"
+[models.local]
+provider = "strata"
 model = "qwen3.8-flash-next-iq3_s"
+base_url = "http://127.0.0.1:8082"
 api_key_file = "~/.config/aemon/strata.key"
+
+[models.llama]
+provider = "llama"
+model = "local"
+base_url = "http://127.0.0.1:8080"
+
+[models.strong]
+provider = "ollama"
+model = "kimi-k3"
+base_url = "https://ollama.com"
+api_key_file = "~/.config/aemon/ollama.key"
+
+# Which model does which job. Omit a role to inherit `default`.
+[roles]
+decider = "remote"                 # routing: which library, expand, rerank?
+rerank  = "strong"                 # listwise ordering of candidates
+enrich  = "local"                  # per-chunk summaries (optional, expensive)
+judge   = "remote"                 # eval harness: does this context answer the question?

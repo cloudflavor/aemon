@@ -19,8 +19,26 @@ use std::time::Duration;
 /// A file is not optional decoration: `ssh host aemon ...` runs a non-interactive shell
 /// that never sources `.zshrc`, so `OLLAMA_API_KEY` and friends are simply absent there.
 /// Environment variables still win when they exist.
+#[derive(Debug, Default, serde::Deserialize, Clone)]
+pub struct ModelEntry {
+    /// ollama | llama | strata | openai | http (openai-compatible)
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    pub base_url: Option<String>,
+    pub api_key_file: Option<String>,
+    pub api_key: Option<String>,
+}
+
 #[derive(Debug, Default, serde::Deserialize)]
 struct ModelConfig {
+    /// model name used when nothing else is specified
+    default: Option<String>,
+    /// named models: `[models.flash] provider = "ollama" ...`
+    #[serde(default)]
+    models: std::collections::BTreeMap<String, ModelEntry>,
+    /// role -> model name: `[roles] decider = "local"`
+    #[serde(default)]
+    roles: std::collections::BTreeMap<String, String>,
     provider: Option<String>,
     model: Option<String>,
     base_url: Option<String>,
@@ -86,6 +104,26 @@ impl Provider {
     /// `openai:<base-url[:model]>`.
     pub fn resolve(spec: &str) -> Result<Provider> {
         let cfg = load_config();
+
+        // 1) a name from `[models.<name>]`
+        if let Some(entry) = cfg.models.get(spec) {
+            let mut p = Provider::from_entry(entry, &cfg);
+            p.probe().with_context(|| format!("model {spec:?}"))?;
+            return Ok(p);
+        }
+
+        // 2) `auto`: honour the configured default model, else the usual order
+        if spec == "auto" {
+            if let Some(name) = cfg.default.clone() {
+                if let Some(entry) = cfg.models.get(&name) {
+                    let mut p = Provider::from_entry(entry, &cfg);
+                    if p.probe().is_ok() {
+                        return Ok(p);
+                    }
+                }
+            }
+        }
+
         let (kind, rest) = match spec.split_once(':') {
             Some((k, r)) => (k, Some(r)),
             None => (spec, None),
@@ -143,6 +181,83 @@ impl Provider {
             }
         }
         bail!("no model provider available ({})", errors.join("; "))
+    }
+
+    /// Provider from a `[models.<name>]` entry, falling back to the flat keys.
+    fn from_entry(entry: &ModelEntry, cfg: &ModelConfig) -> Provider {
+        let kind = entry
+            .provider
+            .clone()
+            .or_else(|| cfg.provider.clone())
+            .unwrap_or_else(|| "ollama".into());
+        let section = match kind.as_str() {
+            "llama" => cfg.llama.as_ref(),
+            "strata" => cfg.strata.as_ref(),
+            "openai" => cfg.openai.as_ref(),
+            _ => None,
+        };
+        let env_base = match kind.as_str() {
+            "ollama" => env("OLLAMA_BASE_URL"),
+            "llama" => env("LLAMA_BASE_URL"),
+            "strata" => env("STRATA_BASE_URL"),
+            _ => env("OPENAI_BASE_URL"),
+        };
+        let default_base = match kind.as_str() {
+            "ollama" => "https://ollama.com",
+            "strata" => "http://127.0.0.1:8082",
+            _ => "",
+        };
+        let base = entry
+            .base_url
+            .clone()
+            .or(env_base)
+            .or_else(|| section.and_then(|s| s.base_url.clone()))
+            .or_else(|| cfg.base_url.clone())
+            .unwrap_or_else(|| default_base.to_string());
+        let base = base.trim_end_matches('/').trim_end_matches("/v1").to_string();
+
+        let env_key = match kind.as_str() {
+            "ollama" => env("OLLAMA_API_KEY"),
+            "llama" => env("LLAMA_API_KEY"),
+            "strata" => env("PI_DELEGATE_STRATA_API_KEY"),
+            _ => env("OPENAI_API_KEY"),
+        };
+        let key = env_key
+            .or_else(|| {
+                entry
+                    .api_key_file
+                    .as_deref()
+                    .and_then(read_key_file)
+                    .or_else(|| entry.api_key.clone())
+            })
+            .or_else(|| key_from(cfg, section));
+
+        let model = entry
+            .model
+            .clone()
+            .or_else(|| cfg.model.clone())
+            .or_else(|| section.and_then(|s| s.model.clone()))
+            .unwrap_or_else(|| match kind.as_str() {
+                "ollama" => "deepseek-v4.1-flash".into(),
+                "strata" => "qwen3.8-flash-next-iq3_s".into(),
+                "llama" => "local".into(),
+                _ => "gpt-4o-mini".into(),
+            });
+
+        Provider { name: kind, base, key, model }
+    }
+
+    /// Provider for a role (`decider`, `rerank`, `enrich`, `judge`), falling back to the
+    /// configured default and finally to `auto`.
+    pub fn for_role(role: &str) -> Result<Provider> {
+        let cfg = load_config();
+        if let Some(name) = cfg.roles.get(role).cloned() {
+            return Provider::resolve(&name);
+        }
+        match cfg.default.clone() {
+            Some(name) => Provider::resolve(&name),
+            None => Provider::resolve("auto"),
+        }
     }
 
     fn ollama(model: Option<String>, cfg: &ModelConfig) -> Provider {
@@ -301,6 +416,31 @@ fn key_from(cfg: &ModelConfig, section: Option<&ProviderSection>) -> Option<Stri
     section
         .and_then(|s| s.api_key.clone())
         .or_else(|| cfg.api_key.clone())
+}
+
+/// Configured models and roles, for `aemon models`. Never includes key material.
+pub fn listing() -> Vec<serde_json::Value> {
+    let cfg = load_config();
+    let mut roles_by_model: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    for (role, model) in &cfg.roles {
+        roles_by_model.entry(model.clone()).or_default().push(role.clone());
+    }
+    cfg.models
+        .iter()
+        .map(|(name, entry)| {
+            let p = Provider::from_entry(entry, &cfg);
+            serde_json::json!({
+                "name": name,
+                "provider": p.name,
+                "model": p.model,
+                "base_url": p.base,
+                "key": if p.key.is_some() { "file/env" } else { "none" },
+                "reachable": p.probe().is_ok(),
+                "default": cfg.default.as_deref() == Some(name.as_str()),
+                "roles": roles_by_model.get(name).cloned().unwrap_or_default(),
+            })
+        })
+        .collect()
 }
 
 /// Where the model configuration came from, for `aemon doctor` (never the key itself).
