@@ -663,6 +663,21 @@ mod tests {
     }
 
     #[test]
+    fn longest_match_wins() {
+        let robots = Robots {
+            rules: vec![
+                ("/docs".to_string(), false),
+                ("/docs/public".to_string(), true),
+            ],
+            crawl_delay_ms: None,
+        };
+        assert!(robots.allows("/docs/public/a"));
+        assert!(!robots.allows("/docs/private/a"));
+        let open = Robots::default();
+        assert!(open.allows("/anything"), "no rules means everything is allowed");
+    }
+
+    #[test]
     fn respects_include_and_robots() {
         let src = Source {
             name: "x".into(),
@@ -673,7 +688,10 @@ mod tests {
             max_pages: 10,
             delay_ms: 0,
         };
-        let robots = Robots { disallow: vec!["/docs/private".into()] };
+        let robots = Robots {
+            rules: vec![("/docs/private".to_string(), false)],
+            crawl_delay_ms: None,
+        };
         assert!(allowed("https://a/docs/one", &src, &robots));
         assert!(!allowed("https://a/blog/one", &src, &robots));
         // sitemap on another host, same path filter

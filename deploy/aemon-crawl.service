@@ -1,0 +1,15 @@
+[Unit]
+Description=aemon documentation crawler (one pass over due sources)
+Documentation=https://github.com/cloudflavor/aemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# No model, no tokens: HTTP + html2text + SQLite only.
+# Politeness: identifies itself as cloudflavor-io-docs-crawl/0.1, honours robots.txt
+# (longest-match Allow/Disallow, Crawl-delay), one request at a time per host.
+ExecStart=%h/.local/bin/aemon crawl run --due-hours 48 --limit-sources 6 --max-pages 250
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=4h
