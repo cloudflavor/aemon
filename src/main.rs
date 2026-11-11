@@ -8,6 +8,7 @@
 //!   docsx enrich -d django~6.1 --limit 200      # LLM summaries, indexed in FTS
 //!   docsx audit                                 # is the corpus good for an LLM?
 
+mod apple;
 mod crate_docs;
 mod decide;
 mod repo;
@@ -87,6 +88,16 @@ enum Cmd {
         refresh: bool,
         #[arg(long, default_value_t = 1400)]
         chunk: usize,
+    },
+    /// Apple Developer documentation, walked from a framework root
+    Apple {
+        /// Framework, e.g. swiftui, uikit, foundation
+        framework: String,
+        /// Page budget (SwiftUI alone has several thousand)
+        #[arg(long, default_value_t = 600)]
+        pages: usize,
+        #[arg(long, default_value_t = 8)]
+        jobs: usize,
     },
     /// Documentation published as llms.txt / llms-full.txt
     Llms {
@@ -327,6 +338,23 @@ fn main() -> Result<()> {
             }
             println!(
                 "{spec}: {} modules, {} documented items{}",
+                stats.pages,
+                stats.entries,
+                if stats.skipped > 0 {
+                    format!(", {} skipped", stats.skipped)
+                } else {
+                    String::new()
+                }
+            );
+        }
+        Cmd::Apple {
+            framework,
+            pages,
+            jobs,
+        } => {
+            let stats = apple::ingest(&mut conn, &framework, pages, jobs)?;
+            println!(
+                "{framework}: {} pages, {} chunks{}",
                 stats.pages,
                 stats.entries,
                 if stats.skipped > 0 {

@@ -39,7 +39,7 @@ pub fn ingest(conn: &mut Connection, opts: &Options) -> Result<Stats> {
     if !opts.repo.contains('/') {
         bail!("expected <owner>/<repo>, got {:?}", opts.repo);
     }
-    let checkout = clone_repo(&opts.repo, opts.refresh)?;
+    let checkout = clone_repo(&opts.repo, opts.path.as_deref(), opts.refresh)?;
     let root = match &opts.path {
         Some(p) => {
             let dir = checkout.join(p.trim_start_matches('/'));
@@ -139,7 +139,7 @@ pub fn ingest(conn: &mut Connection, opts: &Options) -> Result<Stats> {
     Ok(stats)
 }
 
-fn clone_repo(repo: &str, refresh: bool) -> Result<PathBuf> {
+fn clone_repo(repo: &str, path: Option<&str>, refresh: bool) -> Result<PathBuf> {
     let slug = repo.replace('/', "-");
     let dir = store::cache_root().join("repos").join(&slug);
     if dir.join(".git").is_dir() && !refresh {
@@ -170,11 +170,22 @@ fn clone_repo(repo: &str, refresh: bool) -> Result<PathBuf> {
             String::from_utf8_lossy(&out.stderr).trim()
         );
     }
-    // sparse checkout of the text formats we can read
-    let _ = Command::new("git")
-        .current_dir(&dir)
-        .args(["sparse-checkout", "set", "--no-cone", "*"])
-        .output();
+    // Only materialise what we were asked for: azure-docs is ~2 GB, its articles
+    // directory is a fraction of that.
+    let specs: Vec<String> = match path {
+        Some(p) => {
+            let p = p.trim_start_matches('/');
+            vec![p.to_string(), format!("{p}/"), format!("{p}/**")]
+        }
+        None => vec!["*".to_string()],
+    };
+    let mut sparse = Command::new("git");
+    sparse.current_dir(&dir);
+    sparse.args(["sparse-checkout", "set", "--no-cone"]);
+    for spec in &specs {
+        sparse.arg(spec);
+    }
+    let _ = sparse.output();
     let out = Command::new("git")
         .current_dir(&dir)
         .args(["checkout"])

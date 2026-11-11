@@ -145,12 +145,18 @@ pass `-l`, and then hit@1 is 86–93 %.
 | `llms.txt` | `docsx llms https://nextjs.org/docs/llms.txt --name nextjs` | modern projects that publish LLM-ready docs (`-full` used automatically) |
 | npm / PyPI README | `docsx pkg prisma` / `docsx pkg pydantic --lang pypi` | the registry long tail |
 | Dash/Zeal docset | `docsx add <name>` | curated docsets outside DevDocs |
+| **Apple Developer** | `docsx apple swiftui --pages 600` | walks the JSON API tree: declarations, prose, code listings, topic lists |
 
-Currently loaded: 911 corpora / 318 libraries — 828 DevDocs, 33 docs.rs crates, 9 git repos
+`docsx repo` uses a path-scoped sparse checkout, so `--path articles` on a 2 GB
+repository only materialises the articles directory.
+
+Currently loaded: 942 corpora / 333 libraries — 828 DevDocs, 33 docs.rs crates, 9 git repos
 (docker, mongodb, kafka, grafana, prometheus, rust book, serde.rs, tldr x3, thiserror),
 19 llms.txt sites (clickhouse 29 596 chunks, mongodb-docs 188 651, supabase 9 248,
 nextjs 3 897, bun 2 730, pydantic 2 727, svelte, hono, prisma, trpc, vite, zod,
-firebase, deno, drizzle, tanstack, shadcn, redis, graphql) and 3 registry READMEs.
+firebase, deno, drizzle, tanstack, shadcn, redis, graphql) and 3 registry READMEs. On top of that: azure-docs (197 k chunks), dotnet-docs (75 k),
+bazel (62 k), vim help (7.4 k), mise, prometheus, swift-book, aws llms index, and Apple
+Developer frameworks (foundation, swiftui, uikit, appkit) via the JSON API.
 
 ## Where the docs come from
 
