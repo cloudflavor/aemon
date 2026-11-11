@@ -499,6 +499,9 @@ fn main() -> Result<()> {
                 store::expand_entry(&conn, id, budget)?.unwrap_or_else(|| e.body.clone())
             };
             println!("# {}", text::one_line(&e.title));
+            if let Some(sum) = store::summary_by_id(&conn, id)? {
+                println!("> {}", text::one_line(&text::clean_noise(&sum)));
+            }
             println!(
                 "{} · {} · {}",
                 e.doc,

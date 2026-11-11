@@ -230,7 +230,11 @@ removed afterwards, since current docs outrank them.
 - **Proc-macro crates** (e.g. `serde_derive`) ship rustdoc JSON with no docs, so
   attribute reference pages are missing; split crates (`ratatui` → `ratatui-core`,
   `ratatui-widgets`) need each sub-crate ingested.
-- **Enrichment is expensive**: ~0.46 s/entry with 4 parallel calls, and there are
-  2.97 M chunks. Enrich per library on demand, not corpus-wide.
+- **Enrichment is expensive and does not pay for itself yet**: ~0.5 s/chunk with 8
+  parallel calls. Summarising 100 chunks per library (1,321 chunks) lifted hit@1
+  87 %→90 % but dropped judged quality 32/39→30/39, because only a fraction of the
+  corpus was enriched and the summary column skewed ranking. Summaries are now
+  display-only (bm25 weight 1.0, no heuristic boost) and `get`/`search` show them as
+  a `>` line. Uniform enrichment of a whole library is the only version worth doing.
 - **MCP server** (deliberately out of scope for now):  (`docsx mcp`), which is what would let an agent replace a
   hosted docs API entirely.

@@ -313,11 +313,13 @@ fn heuristic_relevance(h: &Hit, tokens: &[String]) -> f64 {
     };
     let title_w = 1.0 + 0.8 * coverage;
     let symbol_w = if kind.starts_with("symbol") { 0.75 } else { 1.0 };
-    let summary_w = if h.summary.is_some() { 1.1 } else { 1.0 };
     // A verbatim identifier/flag in the body beats a page that merely repeats
     // the words often, which is how `max_connections` lost to `-N max-connections`.
     let exact_w = if h.exact { 1.35 } else { 1.0 };
-    base * kind_w * title_w * symbol_w * summary_w * exact_w
+    // `summary` is deliberately not a ranking signal: only a fraction of the corpus
+    // is enriched, and letting those chunks win distorts the order (measured: judge
+    // 32/39 -> 30/39). It is display metadata for the agent.
+    base * kind_w * title_w * symbol_w * exact_w
 }
 
 fn run_query(
@@ -339,7 +341,7 @@ fn run_query(
                e.title,
                e.kind,
                e.path,
-               bm25(entries_fts, 1.0, 5.0, 1.0, 4.0) as score,
+               bm25(entries_fts, 1.0, 5.0, 1.0, 1.0) as score,
                snippet(entries_fts, 0, '⟦', '⟧', ' … ', 24) as snip,
                e.summary,
                instr(e.body, ?6) > 0,
@@ -852,6 +854,15 @@ pub fn expand_entry(conn: &Connection, entry_id: i64, budget: usize) -> Result<O
         i += 1;
     }
     Ok(Some(out))
+}
+
+pub fn summary_by_id(conn: &Connection, entry_id: i64) -> Result<Option<String>> {
+    let mut stmt = conn.prepare("select summary from entries where id = ?1")?;
+    let mut rows = stmt.query(params![entry_id])?;
+    match rows.next()? {
+        Some(r) => Ok(r.get(0)?),
+        None => Ok(None),
+    }
 }
 
 pub fn body_by_id(conn: &Connection, entry_id: i64) -> Result<Option<String>> {
