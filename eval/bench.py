@@ -146,31 +146,40 @@ no      - the excerpts do not answer the question"""
 
 
 def judge(question, context):
+    """Ask a model whether the context answers the question.
+
+    Returns yes / partial / no, or "?" only after every retry failed — an unjudged
+    query must not be silently counted as a failure (it was, and it made the rate
+    look 10 points worse than it is).
+    """
     key = os.environ.get("OLLAMA_API_KEY")
     if not key:
         return "?"
-    body = json.dumps({
+    payload = {
         "model": os.environ.get("AEMON_JUDGE_MODEL", "deepseek-v4.1-flash"),
         "messages": [
             {"role": "system", "content": JUDGE_SYS},
-            {"role": "user", "content": f"Question: {question}\n\nExcerpts:\n{context[:6000]}"},
+            {"role": "user", "content": f"Question: {question}\n\nExcerpts:\n{context[:8000]}"},
         ],
-        "max_tokens": 300,
+        "max_tokens": 600,
         "temperature": 0.0,
-    }).encode()
-    req = urllib.request.Request(
-        "https://ollama.com/v1/chat/completions", data=body,
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            d = json.loads(r.read())
-        txt = (d["choices"][0]["message"].get("content") or "").lower()
-        for word in ("partial", "yes", "no"):
-            if re.search(rf"\b{word}\b", txt):
-                return word
-        return "?"
-    except Exception:
-        return "?"
+    }
+    for attempt in range(3):
+        body = json.dumps(payload).encode()
+        req = urllib.request.Request(
+            "https://ollama.com/v1/chat/completions", data=body,
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=180) as r:
+                d = json.loads(r.read())
+            txt = (d["choices"][0]["message"].get("content") or "").lower()
+            for word in ("partial", "yes", "no"):
+                if re.search(rf"\b{word}\b", txt):
+                    return word
+        except Exception:
+            pass
+        time.sleep(1 + attempt)
+    return "?"
 
 
 def main():
@@ -217,9 +226,9 @@ def main():
     for mode, (a, b, l, v) in summary.items():
         line = f"{mode:<8} hit@1 {a*100:4.0f}%  hit@3 {b*100:4.0f}%  {l:5.2f}s"
         if args.judge:
-            n = sum(v.values())
+            judged = v["yes"] + v["partial"] + v["no"]
             ok = v["yes"] + v["partial"]
-            line += f"  judge ok {ok}/{n}"
+            line += f"  judge {ok}/{judged} judged" + (f" ({v['?']} unjudged)" if v["?"] else "")
         print(line)
 
 
