@@ -11,6 +11,7 @@
 mod crate_docs;
 mod decide;
 mod repo;
+mod web;
 mod devdocs;
 mod ingest;
 mod migrations;
@@ -84,6 +85,26 @@ enum Cmd {
         name: Option<String>,
         #[arg(long)]
         refresh: bool,
+        #[arg(long, default_value_t = 1400)]
+        chunk: usize,
+    },
+    /// Documentation published as llms.txt / llms-full.txt
+    Llms {
+        /// URL of llms.txt (the -full variant is used automatically when present)
+        url: String,
+        /// Corpus name (default: derived from the host)
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long, default_value_t = 1400)]
+        chunk: usize,
+    },
+    /// A package README from npm (unpkg) or PyPI
+    Pkg {
+        /// Package name, e.g. prisma, mongodb, pydantic
+        name: String,
+        /// npm (default) or pypi
+        #[arg(long, default_value_t = "npm".to_string())]
+        lang: String,
         #[arg(long, default_value_t = 1400)]
         chunk: usize,
     },
@@ -314,6 +335,14 @@ fn main() -> Result<()> {
                     String::new()
                 }
             );
+        }
+        Cmd::Llms { url, name, chunk } => {
+            let stats = web::ingest_llms(&mut conn, &url, name, chunk)?;
+            println!("{url}: {} chunks", stats.entries);
+        }
+        Cmd::Pkg { name, lang, chunk } => {
+            let stats = web::ingest_pkg(&mut conn, &name, &lang, chunk)?;
+            println!("{name}: {} chunks", stats.entries);
         }
         Cmd::Repo {
             repo,

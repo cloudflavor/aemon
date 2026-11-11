@@ -219,7 +219,20 @@ fn ingest_markdown(
     raw: &str,
     chunk: usize,
 ) -> Result<Option<(i64, usize)>> {
-    let body = strip_front_matter(raw, corpus);
+    ingest_markdown_as(conn, doc_id, rel, corpus, raw, chunk, "doc")
+}
+
+/// Same, with an explicit entry kind (used by the llms.txt / package sources).
+pub fn ingest_markdown_as(
+    conn: &Connection,
+    doc_id: i64,
+    rel: &str,
+    _corpus: &str,
+    raw: &str,
+    chunk: usize,
+    kind: &str,
+) -> Result<Option<(i64, usize)>> {
+    let body = strip_front_matter(raw, _corpus);
     let marked = markdown_headings(&body);
     let title = first_markdown_heading(&body).unwrap_or_else(|| name_of(rel));
     let chunks = text::chunk(&text::clean_noise(&marked), chunk, &title);
@@ -233,14 +246,14 @@ fn ingest_markdown(
     if kept.is_empty() {
         return Ok(None);
     }
-    let page_id = store::insert_page(conn, doc_id, rel, Some(&title), Some("doc"))?;
+    let page_id = store::insert_page(conn, doc_id, rel, Some(&title), Some(kind))?;
     for (i, c) in kept.iter().enumerate() {
         store::insert_entry(
             conn,
             doc_id,
             Some(page_id),
             &c.heading,
-            "doc",
+            kind,
             Some(rel),
             i as i64,
             &c.body,

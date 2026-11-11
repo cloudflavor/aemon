@@ -316,10 +316,17 @@ fn heuristic_relevance(h: &Hit, tokens: &[String]) -> f64 {
     // A verbatim identifier/flag in the body beats a page that merely repeats
     // the words often, which is how `max_connections` lost to `-N max-connections`.
     let exact_w = if h.exact { 1.35 } else { 1.0 };
+    // rustdoc items with one-line docs match their own name perfectly but answer
+    // nothing ("fn help_expected(&self) -> bool"). Do not let them outrank prose.
+    let stub_w = if kind.starts_with("item:") && h.body_chars < 180 {
+        0.7
+    } else {
+        1.0
+    };
     // `summary` is deliberately not a ranking signal: only a fraction of the corpus
     // is enriched, and letting those chunks win distorts the order (measured: judge
     // 32/39 -> 30/39). It is display metadata for the agent.
-    base * kind_w * title_w * symbol_w * exact_w
+    base * kind_w * title_w * symbol_w * exact_w * stub_w
 }
 
 fn run_query(
@@ -927,6 +934,10 @@ pub fn list_docs(conn: &Connection) -> Result<Vec<DocRow>> {
         out.push(r?);
     }
     Ok(out)
+}
+
+pub fn doc_id(conn: &Connection, name: &str) -> Result<i64> {
+    Ok(conn.query_row("select id from docs where name = ?1", params![name], |r| r.get(0))?)
 }
 
 pub fn doc_release(conn: &Connection, name: &str) -> Result<Option<String>> {

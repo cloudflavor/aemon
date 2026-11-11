@@ -129,6 +129,17 @@ Varnish also documents `max_connections`). Without project context that ambiguit
 irreducible — which is why `docsx resolve` exists: an agent that knows its stack should
 pass `-l`, and then hit@1 is 86–93 %.
 
+## Sources
+
+| source | command | what it covers |
+|---|---|---|
+| DevDocs packages | `docsx devdocs add --all` | 834 versioned docsets across languages, DBs, servers |
+| docs.rs rustdoc JSON | `docsx crate serde@0.9` | any Rust crate, exact version; facades follow their `-*` siblings |
+| git repositories | `docsx repo docker/docs --path content` | docs that only exist in a repo (markdown or HTML) |
+| `llms.txt` | `docsx llms https://nextjs.org/docs/llms.txt --name nextjs` | modern projects that publish LLM-ready docs (`-full` used automatically) |
+| npm / PyPI README | `docsx pkg prisma` / `docsx pkg pydantic --lang pypi` | the registry long tail |
+| Dash/Zeal docset | `docsx add <name>` | curated docsets outside DevDocs |
+
 ## Where the docs come from
 
 A docset (the Dash/Zeal format, also what DevDocs-style tooling wraps) is:
