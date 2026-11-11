@@ -174,6 +174,8 @@ pub struct SearchOpts<'a> {
     pub library: Option<&'a str>,
     /// libraries the caller believes the question is about; a boost, not a filter
     pub prefer: Vec<String>,
+    /// pin to one version of the library, e.g. "0.7.6"
+    pub version: Option<String>,
     pub limit: usize,
     /// how many BM25 candidates to consider before re-scoring
     pub candidates: usize,
@@ -191,6 +193,7 @@ impl Default for SearchOpts<'_> {
             doc: None,
             library: None,
             prefer: Vec::new(),
+            version: None,
             limit: 8,
             candidates: 40,
             all_versions: false,
@@ -218,7 +221,7 @@ pub fn candidates(conn: &Connection, query: &str, opts: &SearchOpts<'_>) -> Resu
     // `-d python~3.13` names one corpus, so it must not be filtered out by
     // "only the current version". `-l django` names a *library*, which still wants
     // the current version (otherwise django~1.9 outranks django~6.1).
-    let visible = if opts.all_versions || opts.doc.is_some() {
+    let visible = if opts.all_versions || opts.doc.is_some() || opts.version.is_some() {
         None
     } else {
         Some(latest_doc_ids(conn)?)
@@ -238,6 +241,7 @@ pub fn candidates(conn: &Connection, query: &str, opts: &SearchOpts<'_>) -> Resu
         include_symbols,
         opts.min_body,
         visible.as_deref(),
+        opts.version.as_deref(),
     )?;
     let mut best = and_hits;
     // Multi-word queries often AND down to nothing (`skip serializing empty` when the
@@ -253,6 +257,7 @@ pub fn candidates(conn: &Connection, query: &str, opts: &SearchOpts<'_>) -> Resu
             include_symbols,
             opts.min_body,
             visible.as_deref(),
+            opts.version.as_deref(),
         )?;
         let mut seen: std::collections::HashSet<i64> = best.iter().map(|h| h.id).collect();
         for h in or_hits {
@@ -378,6 +383,7 @@ fn run_query(
     include_symbols: bool,
     min_body: usize,
     visible: Option<&[i64]>,
+    version: Option<&str>,
 ) -> Result<Vec<Hit>> {
     let mut sql = String::from(
         r#"
@@ -399,6 +405,7 @@ fn run_query(
          where entries_fts match ?1
            and (?2 is null or d.name = ?2)
            and (?5 is null or coalesce(d.library, d.name) = ?5)
+           and (?7 is null or d.version = ?7)
            and length(e.body) >= ?4
         "#,
     );
@@ -422,7 +429,7 @@ fn run_query(
     let anchor = fts_anchor(fts);
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt.query_map(
-        params![fts, doc, limit as i64, min_body as i64, library, anchor],
+        params![fts, doc, limit as i64, min_body as i64, library, anchor, version],
         |r| {
         Ok(Hit {
             id: r.get(0)?,

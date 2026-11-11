@@ -28,6 +28,11 @@ use std::time::Duration;
 use crate::ingest;
 use crate::store;
 
+/// Identify ourselves honestly, with a contact URL, and let site owners block us by
+/// name in robots.txt (`User-agent: cloudflavor-io-docs-crawl`).
+pub const USER_AGENT: &str =
+    "cloudflavor-io-docs-crawl/0.1 (+https://cloudflavor.io; local documentation indexer;      honours robots.txt)";
+
 #[derive(Debug, Clone)]
 pub struct Source {
     pub name: String,
@@ -187,12 +192,12 @@ pub fn run(conn: &mut Connection, opts: &RunOpts) -> Result<RunStats> {
 
 fn crawl_source(conn: &mut Connection, src: &Source, max_pages: usize) -> Result<(usize, usize, usize)> {
     let client = reqwest::blocking::Client::builder()
-        .user_agent("aemon-crawler/0.1 (+local documentation index)")
+        .user_agent(USER_AGENT)
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(60))
         .build()?;
 
-    let rules = robots_disallow(&client, &src.base_url);
+    let rules = robots_for(&client, &src.base_url);
     let mut urls = discover(&client, src)?;
     urls.retain(|u| allowed(u, src, &rules) && !is_landing(u, src));
     urls.sort();
@@ -218,6 +223,7 @@ fn crawl_source(conn: &mut Connection, src: &Source, max_pages: usize) -> Result
 
     // make sure the corpus exists
     let doc_id = ensure_corpus(conn, src)?;
+    let delay = Duration::from_millis(src.delay_ms.max(rules.crawl_delay_ms.unwrap_or(0)));
     let mut fetched = 0usize;
     let mut changed = 0usize;
 
@@ -242,17 +248,17 @@ fn crawl_source(conn: &mut Connection, src: &Source, max_pages: usize) -> Result
             Ok(r) => r,
             Err(e) => {
                 eprintln!("  {url}: {e}");
-                std::thread::sleep(Duration::from_millis(src.delay_ms));
+                std::thread::sleep(delay);
                 continue;
             }
         };
 
         if resp.status().as_u16() == 304 {
-            std::thread::sleep(Duration::from_millis(src.delay_ms));
+            std::thread::sleep(delay);
             continue;
         }
         if !resp.status().is_success() {
-            std::thread::sleep(Duration::from_millis(src.delay_ms));
+            std::thread::sleep(delay);
             continue;
         }
         let new_etag = resp
@@ -266,7 +272,7 @@ fn crawl_source(conn: &mut Connection, src: &Source, max_pages: usize) -> Result
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
         let body = resp.text().unwrap_or_default();
-        std::thread::sleep(Duration::from_millis(src.delay_ms));
+        std::thread::sleep(delay);
         fetched += 1;
 
         if body.is_empty() || !body.contains('<') {
@@ -478,35 +484,6 @@ fn get_text(client: &reqwest::blocking::Client, url: &str) -> Result<String> {
 // politeness
 // ---------------------------------------------------------------------------
 
-#[derive(Default)]
-struct Robots {
-    disallow: Vec<String>,
-}
-
-fn robots_disallow(client: &reqwest::blocking::Client, base: &str) -> Robots {
-    let url = format!("{}/robots.txt", base.trim_end_matches('/'));
-    let Ok(text) = get_text(client, &url) else {
-        return Robots::default();
-    };
-    let mut robots = Robots::default();
-    let mut applies = false;
-    for line in text.lines() {
-        let line = line.split('#').next().unwrap_or("").trim();
-        let Some((k, v)) = line.split_once(':') else { continue };
-        match k.trim().to_ascii_lowercase().as_str() {
-            "user-agent" => applies = v.trim() == "*" || v.to_ascii_lowercase().contains("aemon"),
-            "disallow" if applies => {
-                let path = v.trim();
-                if !path.is_empty() {
-                    robots.disallow.push(path.to_string());
-                }
-            }
-            _ => {}
-        }
-    }
-    robots
-}
-
 /// Path component of a URL, so an include filter works even when a sitemap
 /// points at a different host than the one given on the command line
 /// (`docs.pydantic.dev/sitemap.xml` lists `pydantic.dev/docs/...`).
@@ -535,7 +512,101 @@ fn allowed(url: &str, src: &Source, robots: &Robots) -> bool {
             return false;
         }
     }
-    !robots.disallow.iter().any(|d| path.starts_with(d))
+    robots.allows(path)
+}
+
+/// RFC 9309 matching: the longest matching Allow/Disallow rule wins, ties go to Allow.
+#[derive(Default, Debug)]
+pub struct Robots {
+    rules: Vec<(String, bool)>, // (path prefix, is_allow)
+    pub crawl_delay_ms: Option<u64>,
+}
+
+impl Robots {
+    fn allows(&self, path: &str) -> bool {
+        let mut best: Option<(usize, bool)> = None;
+        for (prefix, allow) in &self.rules {
+            if path.starts_with(prefix.as_str()) {
+                let len = prefix.len();
+                match best {
+                    Some((best_len, best_allow)) if len < best_len => {}
+                    Some((best_len, best_allow)) if len == best_len => {
+                        if *allow && !best_allow {
+                            best = Some((len, true));
+                        }
+                    }
+                    _ => best = Some((len, *allow)),
+                }
+            }
+        }
+        best.map(|(_, allow)| allow).unwrap_or(true)
+    }
+}
+
+fn robots_for(client: &reqwest::blocking::Client, base: &str) -> Robots {
+    let url = format!("{}/robots.txt", base.trim_end_matches('/'));
+    let Ok(text) = get_text(client, &url) else {
+        return Robots::default();
+    };
+    let mut robots = Robots::default();
+    let mut applies = false;
+    let mut in_agent_block = false;
+    for line in text.lines() {
+        let line = line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            in_agent_block = false;
+            continue;
+        }
+        let Some((k, v)) = line.split_once(':') else { continue };
+        let key = k.trim().to_ascii_lowercase();
+        let val = v.trim();
+        match key.as_str() {
+            "user-agent" => {
+                // a new User-agent line starts a new group; our own name wins,
+                // otherwise the wildcard group applies
+                if !in_agent_block {
+                    applies = false;
+                    in_agent_block = true;
+                }
+                let ua = val.to_ascii_lowercase();
+                if val == "*" || ua.contains("cloudflavor-io-docs-crawl") {
+                    applies = true;
+                }
+            }
+            "disallow" => {
+                in_agent_block = false;
+                if applies && !val.is_empty() {
+                    robots.rules.push((val.to_string(), false));
+                }
+            }
+            "allow" => {
+                in_agent_block = false;
+                if applies && !val.is_empty() {
+                    robots.rules.push((val.to_string(), true));
+                }
+            }
+            "crawl-delay" => {
+                in_agent_block = false;
+                if applies {
+                    if let Ok(secs) = val.parse::<f64>() {
+                        robots.crawl_delay_ms = Some((secs * 1000.0) as u64);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if !robots.rules.is_empty() || robots.crawl_delay_ms.is_some() {
+        eprintln!(
+            "  robots: {} rules{}",
+            robots.rules.len(),
+            robots
+                .crawl_delay_ms
+                .map(|d| format!(", crawl-delay {d}ms"))
+                .unwrap_or_default()
+        );
+    }
+    robots
 }
 
 fn fnv(s: &str) -> String {

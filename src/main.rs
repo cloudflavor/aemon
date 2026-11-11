@@ -86,6 +86,9 @@ enum Cmd {
         /// Corpus name (default: owner-repo)
         #[arg(long)]
         name: Option<String>,
+        /// Git tag or branch to read (source at a specific version)
+        #[arg(long = "ref", value_name = "GIT_REF")]
+        git_ref: Option<String>,
         #[arg(long)]
         refresh: bool,
         #[arg(long, default_value_t = 1400)]
@@ -164,6 +167,9 @@ enum Cmd {
         /// Search every ingested version instead of only the current one
         #[arg(long)]
         all_versions: bool,
+        /// Pin to one version of the library, e.g. --version 0.7.6
+        #[arg(long, value_name = "VERSION")]
+        version: Option<String>,
         /// Include anchor-index symbol rows (default: only for single-word queries)
         #[arg(long)]
         symbols: bool,
@@ -224,6 +230,9 @@ enum Cmd {
         library: Option<String>,
         #[arg(short = 'n', long, default_value_t = 8)]
         limit: usize,
+        /// Pin to one version of the library, e.g. --version 0.7.6
+        #[arg(long, value_name = "VERSION")]
+        version: Option<String>,
         /// Use the decision model to route the query
         #[arg(long)]
         auto: bool,
@@ -534,6 +543,7 @@ fn main() -> Result<()> {
             name,
             refresh,
             chunk,
+            git_ref,
         } => {
             let stats = repo::ingest(
                 &mut conn,
@@ -543,6 +553,7 @@ fn main() -> Result<()> {
                     name,
                     refresh,
                     chunk,
+                    git_ref,
                 },
             )?;
             println!(
@@ -607,6 +618,7 @@ fn main() -> Result<()> {
             doc,
             library,
             all_versions,
+            version,
             symbols,
             limit,
             candidates,
@@ -623,6 +635,7 @@ fn main() -> Result<()> {
             let hits = run_search(
                 &conn,
                 &SearchArgs {
+                    version,
                     query: query.clone(),
                     doc,
                     library,
@@ -654,6 +667,7 @@ fn main() -> Result<()> {
             doc,
             library,
             limit,
+            version,
             auto,
             provider,
             json,
@@ -662,6 +676,7 @@ fn main() -> Result<()> {
             let hits = run_search(
                 &conn,
                 &SearchArgs {
+                    version,
                     query: query.clone(),
                     doc,
                     library,
@@ -839,6 +854,8 @@ fn normalise_doc_library(
 }
 
 struct SearchArgs {
+    /// pin to one version of the library, e.g. "0.7.6"
+    version: Option<String>,
     query: String,
     doc: Option<String>,
     library: Option<String>,
@@ -943,6 +960,7 @@ fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::
         doc: a.doc.as_deref(),
         library: a.library.as_deref(),
         prefer,
+        version: a.version.clone(),
         limit: a.limit,
         candidates: plan
             .as_ref()

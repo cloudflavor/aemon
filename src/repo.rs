@@ -33,13 +33,15 @@ pub struct Options {
     pub name: Option<String>,
     pub refresh: bool,
     pub chunk: usize,
+    /// git tag or branch to read instead of the default branch
+    pub git_ref: Option<String>,
 }
 
 pub fn ingest(conn: &mut Connection, opts: &Options) -> Result<Stats> {
     if !opts.repo.contains('/') {
         bail!("expected <owner>/<repo>, got {:?}", opts.repo);
     }
-    let checkout = clone_repo(&opts.repo, opts.path.as_deref(), opts.refresh)?;
+    let checkout = clone_repo(&opts.repo, opts.path.as_deref(), opts.refresh, opts.git_ref.as_deref())?;
     let root = match &opts.path {
         Some(p) => {
             let dir = checkout.join(p.trim_start_matches('/'));
@@ -90,8 +92,8 @@ pub fn ingest(conn: &mut Connection, opts: &Options) -> Result<Stats> {
     let new_doc = store::NewDoc {
         name: &corpus,
         library: Some(&corpus),
-        version: None,
-        release: None,
+        version: opts.git_ref.as_deref(),
+        release: opts.git_ref.as_deref(),
         kind: "repo",
         source: &format!("https://github.com/{}", opts.repo),
     };
@@ -139,8 +141,16 @@ pub fn ingest(conn: &mut Connection, opts: &Options) -> Result<Stats> {
     Ok(stats)
 }
 
-fn clone_repo(repo: &str, path: Option<&str>, refresh: bool) -> Result<PathBuf> {
-    let slug = repo.replace('/', "-");
+fn clone_repo(
+    repo: &str,
+    path: Option<&str>,
+    refresh: bool,
+    git_ref: Option<&str>,
+) -> Result<PathBuf> {
+    let slug = match git_ref {
+        Some(r) => format!("{}-{}", repo.replace('/', "-"), r.replace('/', "_")),
+        None => repo.replace('/', "-"),
+    };
     let dir = store::cache_root().join("repos").join(&slug);
     if dir.join(".git").is_dir() && !refresh {
         return Ok(dir);
@@ -152,18 +162,14 @@ fn clone_repo(repo: &str, path: Option<&str>, refresh: bool) -> Result<PathBuf> 
         fs::create_dir_all(parent)?;
     }
     eprintln!("cloning https://github.com/{repo}");
-    let out = Command::new("git")
-        .args([
-            "clone",
-            "--depth",
-            "1",
-            "--filter=blob:none",
-            "--no-checkout",
-            &format!("https://github.com/{repo}"),
-        ])
-        .arg(&dir)
-        .output()
-        .context("running git clone (is git installed?)")?;
+    let url = format!("https://github.com/{repo}");
+    let mut cmd = Command::new("git");
+    cmd.arg("clone").arg("--depth").arg("1");
+    if let Some(r) = git_ref {
+        cmd.arg("--branch").arg(r);
+    }
+    cmd.args(["--filter=blob:none", "--no-checkout", &url]).arg(&dir);
+    let out = cmd.output().context("running git clone (is git installed?)")?;
     if !out.status.success() {
         bail!(
             "git clone failed: {}",
