@@ -231,7 +231,7 @@ pub fn candidates(conn: &Connection, query: &str, opts: &SearchOpts<'_>) -> Resu
     let want = opts.candidates.max(opts.limit);
     let and_hits = run_query(
         conn,
-        &fts_query(&content, " "),
+        &fts_query(&content, " AND "),
         opts.doc,
         opts.library,
         want,
@@ -240,7 +240,10 @@ pub fn candidates(conn: &Connection, query: &str, opts: &SearchOpts<'_>) -> Resu
         visible.as_deref(),
     )?;
     let mut best = and_hits;
-    if best.len() < want / 2 {
+    // Multi-word queries often AND down to nothing (`skip serializing empty` when the
+    // page documents `skip_serializing_if` as one token). Supplement with OR hits and
+    // let BM25 rank: pages matching more terms still come first.
+    if best.len() < want.min(opts.limit.max(6)) {
         let or_hits = run_query(
             conn,
             &fts_query(&content, " OR "),
@@ -548,10 +551,26 @@ fn fts_anchor(fts: &str) -> String {
 }
 
 /// Turn tokens into FTS5 syntax. `join` is " " (AND) or " OR ".
+///
+/// Each token is matched exactly *and* as a prefix. `tokenchars '_'` keeps
+/// `skip_serializing_if` as a single token, so the plain query "skip serializing if"
+/// could never reach the page that documents it; `skip*` does. The prefix form is
+/// unquoted because FTS5 only accepts `tok*` that way.
 fn fts_query(tokens: &[String], join: &str) -> String {
     tokens
         .iter()
-        .map(|t| format!("\"{}\"", t.replace('"', "")))
+        .map(|t| {
+            let exact = t.replace('"', "");
+            let prefix: String = t
+                .chars()
+                .filter(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            if prefix.len() >= 2 {
+                format!("(\"{exact}\" OR {prefix}*)")
+            } else {
+                format!("\"{exact}\"")
+            }
+        })
         .collect::<Vec<_>>()
         .join(join)
 }
