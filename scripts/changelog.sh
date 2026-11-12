@@ -71,8 +71,14 @@ if [ -n "${prev_sha:-}" ]; then
   fi
 fi
 
-body=$(git log --no-merges --format='%s' "$range" | python3 - "$tag" "${prev:-}" <<'PY'
+subject_file=$(mktemp)
+git log --no-merges --format='%s' $range > "$subject_file" 2>/tmp/aemon-changelog-gitlog.err || \
+  echo "git log failed: $(cat /tmp/aemon-changelog-gitlog.err)" >&2
+echo "subjects captured: $(wc -l < "$subject_file")" >&2
+body=$(python3 - "$tag" "${prev:-}" "$subject_file" <<'PY'
 import sys, re
+tag, prev, subject_file = sys.argv[1], sys.argv[2], sys.argv[3]
+sys.stdin = open(subject_file)
 tag, prev = sys.argv[1], sys.argv[2]
 sections = {
     'Features': [], 'Fixes': [], 'Performance': [], 'Build & release pipeline': [],
@@ -107,6 +113,7 @@ for name, items in sections.items():
     out.append("")
 print("\n".join(out).strip())
 PY
+rm -f "$subject_file"
 )
 
 if [ -z "$body" ]; then echo "empty changelog" >&2; exit 1; fi
