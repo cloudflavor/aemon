@@ -72,6 +72,8 @@ jobs:
 
         /tmp/ci-target/release/aemon --version
 
+        ls /tmp/ci-target/release/aemon
+
         '
     - name: Package
       run: 'set -eu
