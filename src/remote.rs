@@ -57,7 +57,10 @@ fn run_ssh(target: &str, args: &[String]) -> Result<i32> {
         }
         cmd.arg(target).arg(bin);
         for a in args {
-            cmd.arg(a);
+            // ssh concatenates argv with spaces and the remote shell re-splits the
+            // line, so multi-word queries and quoted options must be shell-quoted
+            // here or they arrive as separate words (e.g. "sqlite fts5 ..." -> 4 args).
+            cmd.arg(shell_quote(a));
         }
         cmd.stdin(Stdio::inherit());
         let status = cmd.status().with_context(|| format!("ssh {target}"))?;
@@ -71,6 +74,19 @@ fn run_ssh(target: &str, args: &[String]) -> Result<i32> {
          AEMON_REMOTE_BIN to its full path.",
         candidates.join(", ")
     )
+}
+
+/// Quote one word so a POSIX shell reading the joined command line restores it
+/// as a single argument (ssh forwards arguments by joining them with spaces).
+fn shell_quote(word: &str) -> String {
+    if word.is_empty() {
+        return "''".to_string();
+    }
+    let safe = |c: char| c.is_ascii_alphanumeric() || "-_./=:@%+".contains(c);
+    if word.chars().all(safe) {
+        return word.to_string();
+    }
+    format!("'{}'", word.replace('\'', "'\\''"))
 }
 
 fn run_http(base: &str, args: &[String]) -> Result<i32> {

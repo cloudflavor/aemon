@@ -402,6 +402,15 @@ enum DevdocsCmd {
     },
 }
 
+fn read_default_remote() -> Option<String> {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    let path = PathBuf::from(home).join(".config/aemon/remote");
+    std::fs::read_to_string(path)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
 fn main() -> Result<()> {
     // Remote mode: forward the command line to the machine that owns the database.
     // `--remote ssh://sf` or AEMON_REMOTE, so the Mac only ever runs the client.
@@ -419,6 +428,11 @@ fn main() -> Result<()> {
             i += 1;
         }
     }
+    // Last fallback: ~/.config/aemon/remote holds the default spec (e.g. http://host:8099)
+    // so a client on another machine works with no env vars or shell rc edits.
+    let remote_spec = remote_spec
+        .or_else(read_default_remote)
+        .filter(|s| remote::looks_remote(s));
     if let Some(spec) = remote_spec {
         if argv.first().map(String::as_str) != Some("serve") {
             std::process::exit(remote::run(&spec, &argv)?);
