@@ -40,11 +40,25 @@ jobs:
           git log --oneline -1
 
       - name: Build
-        shell: /bin/bash
         run: |
-          set -eu
-          echo "step2 start $(date)" >> /tmp/aemon-ci-build.log
+          set -euo pipefail
           cd src
+          LOG=/tmp/aemon-ci-build.log
+          : > "$LOG"
+          echo "build output: $LOG"
+          command -v sw_vers && sw_vers
+          echo "SHELL=$0"; (set -o pipefail 2>/dev/null && echo "pipefail ok") || echo "pipefail unsupported in $0"
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            . "$HOME/.cargo/env"
+          fi
+          MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked 2>&1 | tee -a "$LOG"
+          test -x target/release/aemon || { echo "BUILD FAILED, see $LOG"; tail -40 "$LOG"; exit 1; }
+          # Ad-hoc signature, explicitly. `| tee` was hiding codesign's exit status under
+          # pipefail's exception to pipelines, and the developer identity fails headless.
+          codesign --force --sign - target/release/aemon 2>&1 | tee -a "$LOG"
+          echo "signed (ad-hoc)"
+          target/release/aemon --version
           if ! command -v cargo >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
             . "$HOME/.cargo/env"
@@ -56,7 +70,6 @@ jobs:
           target/release/aemon --version
 
       - name: Package
-        shell: /bin/bash
         run: |
           set -eu
           cd src
