@@ -6,7 +6,7 @@ set -euo pipefail
 tag="${1:?tag}"
 api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
 
-timeout 120 git fetch --unshallow origin 2>/dev/null || timeout 60 git fetch --deepen=300 origin 2>/dev/null || true
+timeout 120 timeout 120 git fetch --unshallow origin >/dev/null 2>&1 || timeout 60 git fetch --deepen=300 origin >/dev/null 2>&1 || true
 # The CI checkout is a detached FETCH_HEAD with no local tags: list them from the remote.
 prev=$(git ls-remote --tags origin 'refs/tags/v[0-9]*' \
   | sed 's|.*refs/tags/||; s|\^{}||' \
