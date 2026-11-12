@@ -25,7 +25,10 @@ jobs:
     # and an unschedulable job holds the whole run at waiting, which also blocks linux
     # publishing. Set the repo variable MACOS_RUNNER_READY to true once ci-host shows
     # idle in Site Administration -> Actions with a macos label.
-    runs-on: [macos]
+    # ci-host must match with `macos:host` (host executor). A bare `macos` label matched,
+    # but the job then ran under a docker executor Darwin cannot provide: it reported
+    # success without cloning or building anything.
+    runs-on: [macos:host]
     steps:
       - name: Checkout
         run: |
