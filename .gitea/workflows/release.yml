@@ -40,7 +40,8 @@ jobs:
     runs-on: macos
     steps:
     - name: Checkout
-      uses: actions/checkout@v4
+      run: "set -eu\ngit clone --depth 1 --branch \"${GITHUB_REF_NAME}\" \\\n  \"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git\"\
+        \ .\ngit log --oneline -1\n"
     - name: Build
       env:
         CARGO_TARGET_DIR: /tmp/ci-target
