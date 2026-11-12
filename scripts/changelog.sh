@@ -10,7 +10,7 @@ api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
 # release tag to a SHA via ls-remote, then deepen until that SHA is reachable.
 mapfile -t prev_lines < <(git ls-remote origin 'refs/tags/v*' \
   | awk '{ sha=$1; sub("refs/tags/","",$2); if (sub(/\^\{\}$/,"",$2)) print sha, $2 }' \
-  | grep -E '^[a-f0-9]{40} v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vw "$tag" | sort -k2 -V)
+  | grep -E ' v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vw "$tag" | sort -k2 -V)
 
 prev=""; prev_sha=""
 if [ ${#prev_lines[@]} -gt 0 ]; then
