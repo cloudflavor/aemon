@@ -21,6 +21,11 @@ on:
 jobs:
   build-macos:
     name: macOS arm64
+    # No macOS runner is registered on Iceberg yet, so this job can never be scheduled -
+    # and an unschedulable job holds the whole run at waiting, which also blocks linux
+    # publishing. Set the repo variable MACOS_RUNNER_READY to true once ci-host shows
+    # idle in Site Administration -> Actions with a macos label.
+    if: ${{ vars.MACOS_RUNNER_READY == 'true' }}
     runs-on: [macos]
     steps:
       - name: Checkout
