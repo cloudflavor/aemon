@@ -44,11 +44,10 @@ jobs:
           AEMON_SKIP_SIGN: "1"   # diagnostic run: prove the rest of the job works
         run: |
           set -euo pipefail
+          echo "STEP2 build start $(date -Iseconds)" >>/tmp/aemon-ci-build.log
           cd src
           LOG=/tmp/aemon-ci-build.log
-          : > "$LOG"
-          echo "STEP2 build start $(date -Iseconds)" >>"$LOG"
-          echo "build output: $LOG"
+          echo "build output: $LOG" >>"$LOG"
           command -v sw_vers && sw_vers
           echo "SHELL=$0"; (set -o pipefail 2>/dev/null && echo "pipefail ok") || echo "pipefail unsupported in $0"
           if ! command -v cargo >/dev/null 2>&1; then
@@ -141,11 +140,10 @@ jobs:
           AEMON_SKIP_SIGN: "1"   # diagnostic run: prove the rest of the job works
         run: |
           set -euo pipefail
+          echo "STEP2 build start $(date -Iseconds)" >>/tmp/aemon-ci-build.log
           cd src
           LOG=/tmp/aemon-ci-build.log
-          : > "$LOG"
-          echo "STEP2 build start $(date -Iseconds)" >>"$LOG"
-          echo "build output: $LOG"
+          echo "build output: $LOG" >>"$LOG"
           command -v sw_vers && sw_vers
           echo "SHELL=$0"; (set -o pipefail 2>/dev/null && echo "pipefail ok") || echo "pipefail unsupported in $0"
           cargo build --release --locked
