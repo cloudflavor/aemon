@@ -11,13 +11,13 @@ jobs:
     steps:
       - name: Checkout
         env:
-          GIT_SSH_COMMAND: ssh -i ~/.ssh/ci-runner-macos -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new
+          TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           SHA="${GITHUB_SHA:-${GITEA_SHA:-}}"
           [ -n "$SHA" ] || { echo "no sha in env (GITHUB_SHA/GITEA_SHA)"; exit 1; }
           git init -q .
-          git remote add origin git@git.example.com:cloudflavor/aemon.git
+          git remote add origin "https://x-access-token:${TOKEN}@git.example.com/cloudflavor/aemon.git"
           git fetch --depth 1 origin "$SHA"
           git checkout -q FETCH_HEAD
 
