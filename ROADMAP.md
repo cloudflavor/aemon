@@ -32,6 +32,18 @@ Work: `docset.rs` (~120 lines), four builders behind one trait (~200), `fetch`/`
 `ingest` subcommands (~120), then port sources one at a time. Nothing here changes the
 query path.
 
+## Enrichment economics
+
+Summaries cost one model call per chunk. Measured on a local Strata model: 2.1 s/chunk at
+`--jobs 6` (latency-bound). Corpus sizes: rust 20 k chunks (~12 h), python 11 k, docker
+9.6 k, css 7.6 k, javascript 7.4 k; sqlite 4.2 k and django 4.4 k (~2.5 h each).
+
+So: finish small corpora (done: 11 at 100 %), and run the big ones as capped nightly
+passes (`--limit 2000`). What would actually make this affordable is summarising per
+*page* (first chunk of each) instead of per chunk — the briefs are used at candidate
+selection time, where one per page is enough. That is the next design change, not a
+bigger batch.
+
 ## Smaller items
 
 - `aemon prune` / `enrich` are per-corpus and manual; enrichment measured as harmful when
