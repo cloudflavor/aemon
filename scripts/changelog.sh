@@ -9,10 +9,13 @@ api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
 # The checkout is shallow and detached (no local tags). Resolve the previous
 # release tag to a SHA via ls-remote, then deepen until that SHA is reachable.
 mapfile -t all_tags < <(git ls-remote origin 'refs/tags/v*' \
-  | awk '{ sha=$1; sub("refs/tags/","",$2); sub("\^\{\}$","",$2); print sha, $2 }' \
-  | grep -v '\^{}$' \
-  | awk '!seen[$2]++' \
-  | grep -E ' v[0-9]+\.[0-9]+\.[0-9]+$' | sort -k2 -V)
+  | python3 -c 'import sys
+for line in sys.stdin:
+    sha, ref = line.split(None, 1)
+    name = ref.strip()[len("refs/tags/"):]
+    if name.endswith("^{}"): name = name[:-3]
+    print(sha, name)' \
+  | grep -E ' v[0-9]+\.[0-9]+\.[0-9]+$' | awk '!seen[$2]++' | sort -k2 -V)
 
 # The previous tag is the one whose COMMIT is the newest ancestor of HEAD
 # (skip the tag being released and any non-ancestor tags from abandoned branches).
