@@ -9,6 +9,12 @@ jobs:
     name: macOS arm64
     runs-on: macos
     steps:
+    - name: Ping
+      run: 'echo "ping $(date -Iseconds)" >>/tmp/aemon-ci.log
+
+        echo hello from ci-host
+
+        '
     - name: Checkout
       run: "set -eu\nLOG=/tmp/aemon-ci.log\necho \"STEP1 checkout start $(date -Iseconds)\" >>\"$LOG\"\
         \n# The runner user has no HTTPS credential for Iceberg; the repo's read-only deploy key\n# \"\
