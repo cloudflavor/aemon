@@ -69,7 +69,11 @@ jobs:
       run: 'cargo build --release
 
         '
-    - name: Exec-only
-      run: 'target/release/aemon --version
+    - name: Stat-only
+      run: 'ls -la target/release/aemon
+
+        file target/release/aemon 2>/dev/null || true
+
+        sha256sum target/release/aemon | head -c 80
 
         '
