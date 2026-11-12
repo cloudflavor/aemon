@@ -74,7 +74,9 @@ jobs:
 
         target/release/aemon --version
 
-        echo "build ok $(date -Iseconds)" >> /tmp/aemon-ci-build.log 2>/dev/null || true
+        echo "build ok" > /tmp/ci-build-ok.txt
+
+        cargo --version > /tmp/ci-build-info.txt 2>&1
 
         '
     - name: Artifact
