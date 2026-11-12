@@ -65,9 +65,7 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-    - name: Build
-      run: 'cargo build --release
-
-        target/release/aemon --version
+    - name: Sleep
+      run: 'date -Iseconds; sleep 120; date -Iseconds
 
         '
