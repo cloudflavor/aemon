@@ -33,6 +33,8 @@ jobs:
       - name: Checkout
         run: |
           set -eu
+          echo "runner: $(uname -m) $(sw_vers -productVersion)"
+          echo "workdir: $(pwd)"
           git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
             "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" src
           cd src
@@ -98,6 +100,8 @@ jobs:
       - name: Checkout
         run: |
           set -eu
+          echo "runner: $(uname -m) $(sw_vers -productVersion)"
+          echo "workdir: $(pwd)"
           git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
             "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" src
 
