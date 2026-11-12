@@ -10,10 +10,10 @@ jobs:
     runs-on: macos
     steps:
     - name: Checkout
-      run: "set -eu\n# The runner user has no HTTPS credential for Iceberg; the repo's read-only deploy\
-        \ key\n# \"ci-runner-macos\" authenticates this clone over SSH instead.\nexport GIT_SSH_COMMAND=\"\
-        ssh -i $HOME/.ssh/id_ed25519_ci-host -o IdentitiesOnly=yes\"\ngit clone --depth 1 --branch \"\
-        ${GITHUB_REF_NAME}\" \\\n  \"ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git\"\
+      run: "set -eu\nexec > >(tee -a /tmp/aemon-ci-build_macos.log) 2>&1\n# The runner user has no HTTPS\
+        \ credential for Iceberg; the repo's read-only deploy key\n# \"ci-runner-macos\" authenticates\
+        \ this clone over SSH instead.\nexport GIT_SSH_COMMAND=\"ssh -i $HOME/.ssh/id_ed25519_ci-host\
+        \ -o IdentitiesOnly=yes\"\ngit clone --depth 1 --branch \"${GITHUB_REF_NAME}\" \\\n  \"ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git\"\
         \ src\ncd src && git log --oneline -1\n"
     - name: Build
       run: "set -euo pipefail\ncd src\nif ! command -v cargo >/dev/null 2>&1; then\n  curl --proto '=https'\
@@ -63,8 +63,9 @@ jobs:
     - tomis-ci
     steps:
     - name: Checkout
-      run: "set -eu\ngit clone --depth 1 --branch \"${GITHUB_REF_NAME}\" \\\n  \"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git\"\
-        \ src\ncd src && git log --oneline -1\n"
+      run: "set -eu\nexec > >(tee -a /tmp/aemon-ci-build_linux.log) 2>&1\ngit clone --depth 1 --branch\
+        \ \"${GITHUB_REF_NAME}\" \\\n  \"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git\" src\ncd src &&\
+        \ git log --oneline -1\n"
     - name: Build
       env:
         AEMON_SKIP_SIGN: '1'
