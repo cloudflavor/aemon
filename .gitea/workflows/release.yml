@@ -30,11 +30,11 @@ jobs:
         \",\\\"name\\\":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\nid=$(printf '%s' \"$rel\"\
         \ | grep -o '\"id\":[0-9]*' | head -1 | cut -d: -f2)\nif [ -z \"$id\" ]; then\n  id=$(curl -sk\
         \ \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" \\\n       | grep -o '\"\
-        id\":[0-9]*' | head -1 | cut -d: -f2)\nfi\n[ -n \"$id\" ] || { echo \"could not resolve release\
-        \ id for ${tag}\"; exit 1; }\necho \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz dist/checksums.txt;\
-        \ do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST\
-        \ \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\"\
-        \ -F \"attachment=@${f}\" >/dev/null\ndone\n"
+        id\":[0-9]*' | head -1 | cut -d: -f2)\nfi\nif [ -z \"$id\" ]; then echo \"release create failed:\"\
+        ; printf '%s\\n' \"$rel\"; exit 1; fi\necho \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz\
+        \ dist/checksums.txt; do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\
+        \n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization:\
+        \ token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\ndone\n"
   build-linux:
     name: Linux x86_64
     runs-on: macos
@@ -55,8 +55,8 @@ jobs:
         \",\\\"name\\\":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\nid=$(printf '%s' \"$rel\"\
         \ | grep -o '\"id\":[0-9]*' | head -1 | cut -d: -f2)\nif [ -z \"$id\" ]; then\n  id=$(curl -sk\
         \ \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" \\\n       | grep -o '\"\
-        id\":[0-9]*' | head -1 | cut -d: -f2)\nfi\n[ -n \"$id\" ] || { echo \"could not resolve release\
-        \ id for ${tag}\"; exit 1; }\necho \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz dist/checksums.txt;\
-        \ do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST\
-        \ \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\"\
-        \ -F \"attachment=@${f}\" >/dev/null\ndone\n"
+        id\":[0-9]*' | head -1 | cut -d: -f2)\nfi\nif [ -z \"$id\" ]; then echo \"release create failed:\"\
+        ; printf '%s\\n' \"$rel\"; exit 1; fi\necho \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz\
+        \ dist/checksums.txt; do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\
+        \n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization:\
+        \ token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\ndone\n"
