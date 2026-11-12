@@ -56,7 +56,9 @@ jobs:
           test -x target/release/aemon || { echo "BUILD FAILED, see $LOG"; tail -40 "$LOG"; exit 1; }
           # Ad-hoc signature, explicitly. `| tee` was hiding codesign's exit status under
           # pipefail's exception to pipelines, and the developer identity fails headless.
+          set +o pipefail
           codesign --force --sign - target/release/aemon 2>&1 | tee -a "$LOG"
+          set -o pipefail
           echo "signed (ad-hoc)"
           target/release/aemon --version
           if ! command -v cargo >/dev/null 2>&1; then
