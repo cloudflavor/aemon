@@ -6,10 +6,8 @@ jobs:
     runs-on:
     - tomis-ci
     steps:
-    - run: echo "probe start $(date -Iseconds)" >> /host-probe.log; echo HOME=$HOME;
-        whoami
-    - uses: actions/checkout@v4
-    - run: ls -la > /host-probe-ls.txt; echo "checkout listed ok" >> /host-probe.log
+    - run: ls /tmp | head -20 > /ci-out-ls.txt; cat /tmp/hello-probe-marker.txt >>
+        /ci-out-marker.txt 2>/dev/null || echo NOMARKER > /ci-out-marker.txt
 'on':
   push:
     tags:
