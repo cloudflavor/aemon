@@ -1,0 +1,131 @@
+name: release
+
+# Forgejo Actions (Iceberg). Shell-only steps on purpose: no dependency on the GitHub
+# action proxy, so this runs on a host runner with cargo and curl installed.
+#
+# Requires a runner whose labels include `macos` (Apple Silicon, Darwin arm64) and one
+# that includes `linux` — register the Mac with
+#
+#   forgejo-runner register --no-interactive \
+#     --instance https://git.example.com --token <registration-token> \
+#     --name macbook --labels macos,darwin,arm64:host
+#
+# `:host` means "run directly on the runner machine", which is what a macOS runner needs
+# (no Linux containers on Darwin).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    name: macOS arm64
+    runs-on: [macos]
+    steps:
+      - name: Checkout
+        run: |
+          set -eu
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
+            "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" src
+          cd src
+          git log --oneline -1
+
+      - name: Build
+        run: |
+          set -eu
+          cd src
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            . "$HOME/.cargo/env"
+          fi
+          MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked
+          # unsigned binaries are killed on arm64 macOS
+          codesign --force --sign - target/release/aemon
+          target/release/aemon --version
+
+      - name: Package
+        run: |
+          set -eu
+          cd src
+          out="aemon-${GITHUB_REF_NAME}-aarch64-apple-darwin.tar.gz"
+          mkdir -p ../dist
+          cp target/release/aemon ../dist/aemon
+          cp LICENSE NOTICE ../dist/
+          tar -C ../dist -czf "../$out" aemon LICENSE NOTICE
+          shasum -a 256 "../$out" > "../$out.sha256"
+          cat "../$out.sha256"
+
+      - name: Upload to the release
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
+          tag="${GITHUB_REF_NAME}"
+          body="Prebuilt binaries. The corpus is not distributed: sources/sources.json records every source and licence."
+          rel=$(curl -sk -X POST "${api}/releases" \
+            -H "Authorization: token ${TOKEN}" -H "Content-Type: application/json" \
+            -d "{\"tag_name\":\"${tag}\",\"name\":\"aemon ${tag}\",\"body\":\"${body}\"}" || true)
+          # assets are uploaded against the numeric release id, not the tag
+          id=$(printf '%s' "$rel" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+          if [ -z "$id" ]; then
+            id=$(curl -sk "${api}/releases/tags/${tag}" -H "Authorization: token ${TOKEN}" \
+                 | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+          fi
+          [ -n "$id" ] || { echo "could not resolve release id for ${tag}"; exit 1; }
+          echo "release id ${id}"
+          for f in ../aemon-*.tar.gz ../aemon-*.tar.gz.sha256; do
+            [ -f "$f" ] || continue
+            echo "uploading $(basename "$f")"
+            curl -sk -X POST "${api}/releases/${id}/assets?name=$(basename "$f")" \
+              -H "Authorization: token ${TOKEN}" -F "attachment=@${f}" >/dev/null
+          done
+
+  build-linux:
+    name: Linux x86_64
+    # the instance currently advertises one host runner: ci-runner-macos
+    # (labels: tomis-ci, tomis-host)
+    runs-on: [tomis-ci]
+    steps:
+      - name: Checkout
+        run: |
+          set -eu
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
+            "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" src
+
+      - name: Build
+        run: |
+          set -eu
+          cd src
+          cargo build --release --locked
+          target/release/aemon --version
+
+      - name: Package and upload
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          cd src
+          out="aemon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz"
+          mkdir -p ../dist
+          cp target/release/aemon ../dist/aemon
+          cp LICENSE NOTICE ../dist/
+          tar -C ../dist -czf "../$out" aemon LICENSE NOTICE
+          sha256sum "../$out" > "../$out.sha256"
+          api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
+          tag="${GITHUB_REF_NAME}"
+          rel=$(curl -sk -X POST "${api}/releases" \
+            -H "Authorization: token ${TOKEN}" -H "Content-Type: application/json" \
+            -d "{\"tag_name\":\"${tag}\",\"name\":\"aemon ${tag}\"}" || true)
+          id=$(printf '%s' "$rel" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+          if [ -z "$id" ]; then
+            id=$(curl -sk "${api}/releases/tags/${tag}" -H "Authorization: token ${TOKEN}" \
+                 | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+          fi
+          [ -n "$id" ] || { echo "could not resolve release id for ${tag}"; exit 1; }
+          for f in ../aemon-*.tar.gz ../aemon-*.tar.gz.sha256; do
+            [ -f "$f" ] || continue
+            curl -sk -X POST "${api}/releases/${id}/assets?name=$(basename "$f")" \
+              -H "Authorization: token ${TOKEN}" -F "attachment=@${f}" >/dev/null
+          done

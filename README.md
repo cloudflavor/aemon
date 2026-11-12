@@ -389,3 +389,30 @@ tar -xzf aemon-*.tar.gz && xattr -d com.apple.quarantine aemon 2>/dev/null; ./ae
 Linux on a tag, ad-hoc signs the macOS binaries, and attaches tarballs plus checksums.
 Notarisation (needed only for frictionless distribution) requires an Apple Developer
 account and is not configured.
+
+## Release pipeline
+
+Two workflows, same structure, shell-only steps (no dependency on an action proxy):
+
+| file | runner | targets |
+|---|---|---|
+| `.gitea/workflows/release.yml` | Forgejo: `macos` (Apple Silicon) + `tomis-ci` (this host) | `aarch64-apple-darwin`, `x86_64-unknown-linux-gnu` |
+| `.github/workflows/release.yml` | GitHub: `macos-14` + `ubuntu-24.04` | both macOS arches, both Linux arches, musl |
+
+Trigger: `git tag -s v0.2.1 && git push origin v0.2.1`.
+
+The Forgejo instance currently advertises **one** runner, `ci-runner-macos` (labels
+`tomis-ci`, `tomis-host`), so `build-macos` waits until a Darwin runner is registered:
+
+```bash
+# on the Mac
+forgejo-runner register --no-interactive \
+  --instance https://git.example.com --token <registration-token> \
+  --name macbook --labels macos,darwin,arm64:host
+forgejo-runner daemon --config config.yml     # or a launchd unit
+```
+
+`:host` means execute directly on the machine — required on Darwin, where there are no
+Linux containers. macOS binaries are ad-hoc signed in the pipeline; notarisation needs an
+Apple Developer account and is not configured, so downloaded builds need
+`xattr -d com.apple.quarantine aemon`.
