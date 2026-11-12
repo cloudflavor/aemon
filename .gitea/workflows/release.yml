@@ -44,9 +44,14 @@ jobs:
         \ -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" | python3 -c 'import\
         \ sys,json; print(json.load(sys.stdin).get(\"id\",\"\"))' 2>/dev/null || true)\nfi\nif [ -z \"\
         $id\" ]; then echo \"release create failed:\"; printf '%s\\n' \"$rel\"; exit 1; fi\necho \"release\
-        \ id ${id}\"\nfor f in dist/aemon-*; do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename\
-        \ \"$f\")\"\n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n\
-        \    -H \"Authorization: token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\ndone\n"
+        \ id ${id}\"\n# replace same-named assets from earlier runs of this tag (force-push retags)\n\
+        for f in dist/aemon-*; do\n  n=$(basename \"$f\")\n  old=$(curl -sk \"${api}/releases/${id}/assets\"\
+        \ -H \"Authorization: token ${TOKEN}\" | python3 -c \"\nimport sys,json\nprint(','.join(str(a['id'])\
+        \ for a in json.load(sys.stdin) if a['name']=='${n}'))\" 2>/dev/null || true)\n  for a in ${old//,/\
+        \ }; do curl -sk -X DELETE \"${api}/releases/assets/$a\" -H \"Authorization: token ${TOKEN}\"\
+        \ >/dev/null; done\ndone\nfor f in dist/aemon-*; do\n  [ -f \"$f\" ] || continue\n  echo \"uploading\
+        \ $(basename \"$f\")\"\n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename \"$f\"\
+        )\" \\\n    -H \"Authorization: token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\ndone\n"
   build-linux:
     name: Linux x86_64
     runs-on: macos
@@ -82,6 +87,11 @@ jobs:
         \ -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" | python3 -c 'import\
         \ sys,json; print(json.load(sys.stdin).get(\"id\",\"\"))' 2>/dev/null || true)\nfi\nif [ -z \"\
         $id\" ]; then echo \"release create failed:\"; printf '%s\\n' \"$rel\"; exit 1; fi\necho \"release\
-        \ id ${id}\"\nfor f in dist/aemon-*; do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename\
-        \ \"$f\")\"\n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n\
-        \    -H \"Authorization: token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\ndone\n"
+        \ id ${id}\"\n# replace same-named assets from earlier runs of this tag (force-push retags)\n\
+        for f in dist/aemon-*; do\n  n=$(basename \"$f\")\n  old=$(curl -sk \"${api}/releases/${id}/assets\"\
+        \ -H \"Authorization: token ${TOKEN}\" | python3 -c \"\nimport sys,json\nprint(','.join(str(a['id'])\
+        \ for a in json.load(sys.stdin) if a['name']=='${n}'))\" 2>/dev/null || true)\n  for a in ${old//,/\
+        \ }; do curl -sk -X DELETE \"${api}/releases/assets/$a\" -H \"Authorization: token ${TOKEN}\"\
+        \ >/dev/null; done\ndone\nfor f in dist/aemon-*; do\n  [ -f \"$f\" ] || continue\n  echo \"uploading\
+        \ $(basename \"$f\")\"\n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename \"$f\"\
+        )\" \\\n    -H \"Authorization: token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\ndone\n"
