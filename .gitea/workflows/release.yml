@@ -66,10 +66,11 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v4
     - name: Build
-      env:
-        RUSTC_WRAPPER: ''
-        CARGO_TARGET_DIR: /tmp/ci-target
       run: 'cargo build --release --locked
+
+        '
+    - name: Verify
+      run: 'ls -la target/release/aemon
 
         target/release/aemon --version
 
