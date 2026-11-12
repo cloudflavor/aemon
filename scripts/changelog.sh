@@ -36,6 +36,21 @@ for (( i=${#all_tags[@]}-1; i>=0; i-- )); do
 done
 echo "prev=${prev:-none} sha=${prev_sha:-none}" >&2
 
+# A tag ref pointing directly at a commit is stored as that commit's own SHA.
+# If the previous tag's SHA equals HEAD, HEAD *is* the tagged commit and every
+# commit between the two tags is already contained in prev -> empty range is
+# correct; the changelog then legitimately covers v0.2.0..tagged-HEAD only
+# after we fetch real history. Guard against mistaking a shallow-truncated
+# log for an empty one: count what git log actually returns and deepen once.
+n_in_range=$(git rev-list --no-merges --count "${prev_sha}..${head_ref}" 2>/dev/null || echo 0)
+if [ -n "${prev_sha:-}" ] && [ "$n_in_range" -le 1 ]; then
+  # shallow boundary can hide real history; try one full unshallow before accepting
+  timeout 300 git fetch --unshallow origin >/dev/null 2>&1 \
+    || timeout 180 git fetch --deepen=100000 origin >/dev/null 2>&1 || true
+  n_in_range=$(git rev-list --no-merges --count "${prev_sha}..${head_ref}" 2>/dev/null || echo "$n_in_range")
+fi
+echo "commits in range: ${n_in_range}" >&2
+
 range="$head_ref"
 if [ -n "${prev_sha:-}" ]; then
   # A --depth=1 checkout is also *shallow*: deepen refuses to cross a shallow
