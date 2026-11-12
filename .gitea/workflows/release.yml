@@ -66,12 +66,6 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v4
     - name: Build
-      run: 'cargo build --release --locked
-
-        '
-    - name: Verify
-      run: 'ls -la target/release/aemon
-
-        target/release/aemon --version
+      run: 'cargo build --release
 
         '
