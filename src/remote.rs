@@ -35,19 +35,42 @@ fn run_ssh(target: &str, args: &[String]) -> Result<i32> {
         Some((h, p)) if p.chars().all(|c| c.is_ascii_digit()) => (h, Some(p)),
         _ => (target, None),
     };
-    let bin = std::env::var("AEMON_REMOTE_BIN").unwrap_or_else(|_| "aemon".to_string());
-    let mut cmd = Command::new("ssh");
-    cmd.arg("-o").arg("BatchMode=yes");
-    if let Some(p) = port {
-        cmd.arg("-p").arg(p);
+    // A non-interactive ssh shell has a minimal PATH, so `aemon` is often not found
+    // even though it is installed in ~/.local/bin. Try the bare name first (works when
+    // it is in PATH), then the usual install locations, then say what to set.
+    let explicit = std::env::var("AEMON_REMOTE_BIN").ok();
+    let candidates: Vec<String> = match explicit {
+        Some(b) => vec![b],
+        None => vec![
+            "aemon".into(),
+            "~/.local/bin/aemon".into(),
+            "/usr/local/bin/aemon".into(),
+        ],
+    };
+
+    let mut last = 1;
+    for bin in &candidates {
+        let mut cmd = Command::new("ssh");
+        cmd.arg("-o").arg("BatchMode=yes");
+        if let Some(p) = port {
+            cmd.arg("-p").arg(p);
+        }
+        cmd.arg(target).arg(bin);
+        for a in args {
+            cmd.arg(a);
+        }
+        cmd.stdin(Stdio::inherit());
+        let status = cmd.status().with_context(|| format!("ssh {target}"))?;
+        last = status.code().unwrap_or(1);
+        if last != 127 {
+            return Ok(last);
+        }
     }
-    cmd.arg(target).arg(bin);
-    for a in args {
-        cmd.arg(a);
-    }
-    cmd.stdin(Stdio::inherit());
-    let status = cmd.status().with_context(|| format!("ssh {target}"))?;
-    Ok(status.code().unwrap_or(1))
+    anyhow::bail!(
+        "could not run aemon on {target} (exit 127): tried {}. Install it there or set \
+         AEMON_REMOTE_BIN to its full path.",
+        candidates.join(", ")
+    )
 }
 
 fn run_http(base: &str, args: &[String]) -> Result<i32> {
