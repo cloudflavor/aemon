@@ -50,6 +50,8 @@ jobs:
           LOG=/tmp/aemon-ci-build.log
           : > "$LOG"
           echo "build output: $LOG"
+          command -v sw_vers && sw_vers
+          echo "SHELL=$0"; (set -o pipefail 2>/dev/null && echo "pipefail ok") || echo "pipefail unsupported in $0"
           if ! command -v cargo >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
             . "$HOME/.cargo/env"
@@ -128,6 +130,8 @@ jobs:
           LOG=/tmp/aemon-ci-build.log
           : > "$LOG"
           echo "build output: $LOG"
+          command -v sw_vers && sw_vers
+          echo "SHELL=$0"; (set -o pipefail 2>/dev/null && echo "pipefail ok") || echo "pipefail unsupported in $0"
           cargo build --release --locked
           target/release/aemon --version
 
