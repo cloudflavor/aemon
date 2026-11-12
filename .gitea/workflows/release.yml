@@ -63,7 +63,9 @@ jobs:
     - tomis-ci
     steps:
     - name: Checkout
-      run: "set -eu\ngit clone --depth 1 --branch \"${GITHUB_REF_NAME}\" \\\n  \"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git\"\
+      run: "set -eu\n# Same credential story as the darwin job: HTTPS has no usable credential here,\n\
+        # so both runners clone with the repo deploy key over SSH.\nexport GIT_SSH_COMMAND=\"ssh -i $HOME/.ssh/id_ed25519_ci-host\
+        \ -o IdentitiesOnly=yes\"\ngit clone --depth 1 --branch \"${GITHUB_REF_NAME}\" \\\n  \"ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git\"\
         \ src\ncd src && git log --oneline -1\n"
     - name: Build
       env:
