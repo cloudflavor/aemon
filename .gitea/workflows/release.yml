@@ -69,9 +69,7 @@ jobs:
       run: 'cargo build --release
 
         '
-    - name: Touch-new
-      run: 'touch target/release/marker-file
-
-        ls target/release | head -3
+    - name: Sleep10
+      run: 'sleep 10; echo ok
 
         '
