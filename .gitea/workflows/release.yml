@@ -17,10 +17,12 @@ jobs:
         \ \"${GITHUB_REF_NAME}\" \\\n  \"ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git\"\
         \ src\ncd src && git log --oneline -1\n"
     - name: Build
-      run: "set -euo pipefail\ncd src\nif ! command -v cargo >/dev/null 2>&1; then\n  curl --proto '=https'\
-        \ --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal\n  . \"$HOME/.cargo/env\"\
-        \nfi\nMACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked\ncodesign --force --sign -\
-        \ target/release/aemon 2>/dev/null || true\ntarget/release/aemon --version\n"
+      run: "set -euo pipefail\ncd src\nLOG=/tmp/aemon-ci-build.log\n: > \"$LOG\"\necho \"build output:\
+        \ $LOG\"\nif ! command -v cargo >/dev/null 2>&1; then\n  curl --proto '=https' --tlsv1.2 -sSf\
+        \ https://sh.rustup.rs | sh -s -- -y --profile minimal\n  . \"$HOME/.cargo/env\"\nfi\nMACOSX_DEPLOYMENT_TARGET=11.0\
+        \ cargo build --release --locked 2>&1 | tee -a \"$LOG\"\ntest -x target/release/aemon || { echo\
+        \ \"BUILD FAILED\"; tail -40 \"$LOG\"; exit 1; }\ncodesign --force --sign - target/release/aemon\
+        \ 2>>\"$LOG\" || true\ntarget/release/aemon --version\n"
     - name: Package
       run: 'set -eu
 
