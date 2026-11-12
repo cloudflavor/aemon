@@ -47,6 +47,9 @@ jobs:
         run: |
           set -euo pipefail
           cd src
+          # keep build output for post-mortem: the Forgejo UI shows nothing and the
+          # runner wipes the workdir on failure.
+          exec > >(tee -a "$GITHUB_WORKSPACE/build.log" 2>/dev/null || tee -a build.log) 2>&1
           if ! command -v cargo >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
             . "$HOME/.cargo/env"
@@ -115,6 +118,9 @@ jobs:
         run: |
           set -euo pipefail
           cd src
+          # keep build output for post-mortem: the Forgejo UI shows nothing and the
+          # runner wipes the workdir on failure.
+          exec > >(tee -a "$GITHUB_WORKSPACE/build.log" 2>/dev/null || tee -a build.log) 2>&1
           cargo build --release --locked
           target/release/aemon --version
 
