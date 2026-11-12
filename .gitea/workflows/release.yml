@@ -69,7 +69,7 @@ jobs:
       run: 'cargo build --release
 
         '
-    - name: Count
-      run: 'ls target/release | wc -l
+    - name: Du
+      run: 'du -sh target 2>/dev/null | head -1
 
         '
