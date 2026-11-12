@@ -369,3 +369,23 @@ The **documentation content is not distributed** with this software. `aemon` ind
 locally under your own legal judgement; `sources/sources.json` records where each corpus
 comes from and under which licence, and every corpus row keeps its own `license` and
 `attribution` in the database.
+
+## macOS (Apple Silicon)
+
+`aarch64-apple-darwin` cannot be cross-built from Linux: the target needs Apple's SDK and
+linker, and this crate compiles C (bundled SQLite, zstd), so a linker shim does not help.
+Two supported routes:
+
+```bash
+# on the Mac, from a checkout — checks the toolchain, builds, ad-hoc signs, installs
+sh scripts/install-macos.sh
+
+# or take a prebuilt binary from a GitHub release once this repository is published
+curl -LO https://github.com/cloudflavor/aemon/releases/download/v0.2.0/aemon-v0.2.0-aarch64-apple-darwin.tar.gz
+tar -xzf aemon-*.tar.gz && xattr -d com.apple.quarantine aemon 2>/dev/null; ./aemon --version
+```
+
+`.github/workflows/release.yml` builds arm64 + x86_64 macOS, x86_64 glibc/musl and aarch64
+Linux on a tag, ad-hoc signs the macOS binaries, and attaches tarballs plus checksums.
+Notarisation (needed only for frictionless distribution) requires an Apple Developer
+account and is not configured.

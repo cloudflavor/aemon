@@ -1,0 +1,111 @@
+name: release
+
+# Apple Silicon binaries can only be produced on macOS arm64: `aarch64-apple-darwin` needs
+# the Apple SDK and linker, and this project compiles C (bundled SQLite, zstd), so a
+# linker shim is not enough. Hence a matrix with a macOS runner rather than a Linux
+# cross-build.
+#
+# Fires on a tag, e.g.  git tag -s v0.2.1 && git push origin v0.2.1
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-14          # Apple Silicon runner
+          - target: x86_64-apple-darwin
+            os: macos-14
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04
+            cross: true
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-24.04
+            musl: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install cross toolchain (aarch64 linux)
+        if: matrix.cross
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
+
+      - name: Install musl toolchain
+        if: matrix.musl
+        run: sudo apt-get install -y musl-tools
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Ad-hoc sign (macOS arm64 refuses unsigned binaries)
+        if: contains(matrix.target, 'apple-darwin')
+        run: codesign --force --sign - target/${{ matrix.target }}/release/aemon
+
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="target/${{ matrix.target }}/release/aemon"
+          out="aemon-${{ github.ref_name }}-${{ matrix.target }}.tar.gz"
+          mkdir -p dist
+          cp "$bin" dist/aemon
+          cp LICENSE NOTICE dist/
+          tar -C dist -czf "$out" aemon LICENSE NOTICE
+          shasum -a 256 "$out" > "$out.sha256" 2>/dev/null || sha256sum "$out" > "$out.sha256"
+          cat "$out.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aemon-${{ matrix.target }}
+          path: |
+            aemon-*.tar.gz
+            aemon-*.tar.gz.sha256
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
+          body: |
+            Prebuilt `aemon` binaries.
+
+            The corpus is **not** included: it is a derivative of other people's
+            documentation. `sources/sources.json` records every corpus's origin and
+            licence; `aemon devdocs add`, `aemon crate`, `aemon repo`, `aemon llms` and
+            `aemon crawl` rebuild it.
+
+            macOS: unsigned binaries need `xattr -d com.apple.quarantine aemon` after
+            extraction, or build from source; the release is ad-hoc signed, not notarised.
