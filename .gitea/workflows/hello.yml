@@ -6,9 +6,10 @@ jobs:
     runs-on:
     - tomis-ci
     steps:
-    - run: echo "hello from container"; whoami; pwd
+    - run: echo "probe start $(date -Iseconds)" >> /host-probe.log; echo HOME=$HOME;
+        whoami
     - uses: actions/checkout@v4
-    - run: ls -la | head -5
+    - run: ls -la > /host-probe-ls.txt; echo "checkout listed ok" >> /host-probe.log
 'on':
   push:
     tags:
