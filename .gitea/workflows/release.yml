@@ -13,7 +13,7 @@ jobs:
 
         git init .
 
-        git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+        git remote add origin "https://x-access-token:${TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
 
         git fetch --depth 1 origin "refs/tags/${GITHUB_REF_NAME}"
 
@@ -45,7 +45,7 @@ jobs:
 
         git init .
 
-        git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+        git remote add origin "https://x-access-token:${TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
 
         git fetch --depth 1 origin "refs/tags/${GITHUB_REF_NAME}"
 

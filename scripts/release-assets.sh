@@ -19,29 +19,16 @@ fi
 [ -n "$id" ] || { echo "release create failed:"; printf '%s\n' "$rel"; exit 1; }
 echo "release id ${id}"
 
-# purge ALL assets on this release (retag re-runs duplicated every name)
-# GITHUB_TOKEN cannot delete assets it did not create (Forgejo returns a 404
-# page), so an externally-created release keeps its old assets. The runner's
-# git remote is authenticated over HTTPS with the deploy key, which has repo
-# write access: use it to get a short-lived oauth token for asset management.
-admin_token() {
-  local url cred tok
-  url=$(git config --get 'remote.origin.url' || true)
-  cred=$(printf '%s' "$url" | sed -n 's#https://\([^@]*\)@.*#\1#p')
-  [ -n "$cred" ] || return 1
-  tok=$(curl -sk -u "$cred" -X POST "${GITHUB_SERVER_URL}/api/v1/access_tokens" \
-    -H "Content-Type: application/json" \
-    -d '{"name":"ci-asset-purge","scopes":["write:repository"],"grant_type":"password"}' \
-    | python3 -c 'import sys,json; print(json.load(sys.stdin).get("sha1",""))')
-  [ -n "$tok" ] || return 1
-  printf '%s' "$tok"
-}
-purge_token=$(admin_token || true)
-if [ -n "$purge_token" ]; then
-  echo "asset purge: using deploy-key oauth token"
-  PURGE_AUTH="token ${purge_token}"
+# purge ALL assets on this release (retag re-runs duplicated every name).
+# GITHUB_TOKEN cannot delete assets it did not create (Forgejo 404s them), and
+# short-lived oauth tokens from git credentials are rejected too. Use a
+# long-lived API token belonging to the release owner, stored on the runner at
+# ~/.aemon-release-token (chmod 600). Falls back to the workflow token.
+if [ -f "$HOME/.aemon-release-token" ]; then
+  echo "asset purge: using ~/.aemon-release-token"
+  PURGE_AUTH="token $(cat "$HOME/.aemon-release-token")"
 else
-  echo "asset purge: falling back to workflow token (may not delete external assets)"
+  echo "asset purge: no runner token file, falling back to workflow token"
   PURGE_AUTH="token ${TOKEN}"
 fi
 curl -sk "${api}/releases/${id}/assets" -H "Authorization: ${PURGE_AUTH}" \
