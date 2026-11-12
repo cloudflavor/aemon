@@ -18,12 +18,13 @@ jobs:
         \ src\ncd src && git log --oneline -1\n"
     - name: Build
       run: "set -euo pipefail\ncd src\nLOG=/tmp/aemon-ci-build.log\n: > \"$LOG\"\necho \"build output:\
-        \ $LOG\"\ncommand -v sw_vers && sw_vers\nif ! command -v cargo >/dev/null 2>&1; then\n  curl --proto\
-        \ '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal\n  . \"$HOME/.cargo/env\"\
-        \nfi\nMACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked 2>&1 | tee -a \"$LOG\"\ntest\
-        \ -x target/release/aemon || { echo \"BUILD FAILED\"; tail -40 \"$LOG\"; exit 1; }\ncodesign --force\
-        \ --sign - target/release/aemon 2>>\"$LOG\" || true\necho \"signed (ad-hoc)\"\ntarget/release/aemon\
-        \ --version\n"
+        \ $LOG\"\ncommand -v sw_vers && sw_vers\necho \"SHELL=$0\"; (set -o pipefail 2>/dev/null && echo\
+        \ \"pipefail ok\") || echo \"pipefail unsupported in $0\"\nif ! command -v cargo >/dev/null 2>&1;\
+        \ then\n  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal\n\
+        \  . \"$HOME/.cargo/env\"\nfi\nMACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked 2>&1\
+        \ | tee -a \"$LOG\"\ntest -x target/release/aemon || { echo \"BUILD FAILED\"; tail -40 \"$LOG\"\
+        ; exit 1; }\ncodesign --force --sign - target/release/aemon 2>>\"$LOG\" || true\necho \"signed\
+        \ (ad-hoc)\"\ntarget/release/aemon --version\n"
     - name: Package
       run: 'set -eu
 
