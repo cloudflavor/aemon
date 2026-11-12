@@ -234,6 +234,9 @@ enum Cmd {
         /// Show what would be enriched, change nothing
         #[arg(long)]
         dry_run: bool,
+        /// Allow a metered/cloud provider: enrich makes one call per chunk
+        #[arg(long)]
+        allow_cloud: bool,
     },
     /// Compact list of candidate hits (id, library, title, size) for the agent to pick from
     Outline {
@@ -753,7 +756,8 @@ fn main() -> Result<()> {
             provider,
             jobs,
             dry_run,
-        } => enrich_cmd(&mut conn, doc, all, limit, &provider, jobs, dry_run)?,
+            allow_cloud,
+        } => enrich_cmd(&mut conn, doc, all, limit, &provider, jobs, dry_run, allow_cloud)?,
         Cmd::Outline {
             query,
             doc,
@@ -1429,6 +1433,7 @@ fn enrich_cmd(
     provider_spec: &str,
     jobs: usize,
     dry_run: bool,
+    allow_cloud: bool,
 ) -> Result<()> {
     let targets: Vec<String> = if all {
         let mut v: Vec<_> = store::list_docs(conn)?
@@ -1465,6 +1470,17 @@ fn enrich_cmd(
             continue;
         }
         let batch = store::entries_to_enrich(conn, &corpus, limit)?;
+    if let Some(p) = &provider {
+        if p.is_cloud() && !allow_cloud {
+            anyhow::bail!(
+                "refusing to enrich {} chunks through the metered provider {} ({}) — one call per                  chunk. Use a local model (provider = \"strata\" or \"llama\" in \
+                 ~/.config/aemon/model.toml) or pass --allow-cloud if you really mean it.",
+                batch.len(),
+                p,
+                p.base
+            );
+        }
+    }
         if batch.is_empty() {
             eprintln!("{corpus}: {done}/{total} already summarized");
             continue;

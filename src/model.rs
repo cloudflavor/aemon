@@ -470,6 +470,35 @@ fn truncate(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
+impl Provider {
+    /// Is this endpoint billed by someone else (cloud) or ours (localhost / LAN)?
+    ///
+    /// Used to refuse bulk operations against a metered API without an explicit opt-in —
+    /// `enrich` runs one call per chunk, so a wrong default there is expensive.
+    pub fn is_cloud(&self) -> bool {
+        if self.name == "openai" {
+            return true;
+        }
+        let host = self
+            .base
+            .split("://")
+            .nth(1)
+            .unwrap_or(&self.base)
+            .split(['/', ':'])
+            .next()
+            .unwrap_or("");
+        let local = host == "localhost"
+            || host == "127.0.0.1"
+            || host == "::1"
+            || host.starts_with("10.")
+            || host.starts_with("192.168.")
+            || host.starts_with("172.16.")
+            || host.ends_with(".local")
+            || host.ends_with(".home.arpa");
+        !local
+    }
+}
+
 impl std::fmt::Display for Provider {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}:{}", self.name, self.model)

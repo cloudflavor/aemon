@@ -16,7 +16,7 @@ api_key_file = "~/.config/aemon/ollama.key"
 [models.local]
 provider = "strata"
 model = "qwen3.8-flash-next-iq3_s"
-base_url = "http://127.0.0.1:8082"
+base_url = "http://198.51.100.20:8082"
 api_key_file = "~/.config/aemon/strata.key"
 
 [models.llama]
@@ -31,6 +31,8 @@ base_url = "https://ollama.com"
 api_key_file = "~/.config/aemon/ollama.key"
 
 # Which model does which job. Omit a role to inherit `default`.
+# Roles that run per chunk (enrich) must point at a local model: aemon refuses a metered
+# endpoint there unless --allow-cloud is passed.
 [roles]
 decider = "remote"                 # routing: which library, expand, rerank?
 rerank  = "strong"                 # listwise ordering of candidates
