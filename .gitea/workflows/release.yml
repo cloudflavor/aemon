@@ -69,9 +69,11 @@ jobs:
       run: 'cargo build --release
 
         '
-    - name: Path-only
-      run: 'echo "path: target/release/aemon"
+    - name: Walk
+      run: 'find target -maxdepth 2 -type d | wc -l
 
-        test -e target/release || echo no-target-dir
+        '
+    - name: After
+      run: 'echo survived
 
         '
