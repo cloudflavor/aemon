@@ -38,12 +38,12 @@ jobs:
         \ licence.\"\necho \"creating release for ${tag} (actor ${GITHUB_ACTOR:-?})\"\nrel=$(curl -s -w\
         \ '\\nHTTP:%{http_code}' -X POST \"${api}/releases\" \\\n  -H \"Authorization: token ${TOKEN}\"\
         \ -H \"Content-Type: application/json\" \\\n  -d \"{\\\"tag_name\\\":\\\"${tag}\\\",\\\"name\\\
-        \":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\necho \"response: ${rel}\"; id=$(printf\
-        \ '%s' \"$rel\" | tr ',' '\\n' | grep '^\"id\":' | head -1 | cut -d: -f2)\nif [ -z \"$id\" ];\
-        \ then\n  id=$(curl -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" \\\
-        \n       | tr ',' '\\n' | grep '^\"id\":' | head -1 | cut -d: -f2)\nfi\nif [ -z \"$id\" ]; then\
-        \ id=$(curl -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" | tr ','\
-        \ '\\n' | grep '^\"id\":' | head -1 | cut -d: -f2); fi\nif [ -z \"$id\" ]; then echo \"release\
+        \":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\nid=$(printf '%s' \"$rel\" | sed 's/.*\"\
+        id\":\\([0-9]*\\).*/\\1/')\n[ -n \"$id\" ] && [ \"$id\" = \"${id#*http}\" ] || id=\nif [ -z \"\
+        $id\" ]; then\n  id=$(curl -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\"\
+        \ \\\n       | tr ',' '\\n' | grep '^\"id\":' | head -1 | cut -d: -f2)\nfi\nif [ -z \"$id\" ];\
+        \ then id=$(curl -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" | tr\
+        \ ',' '\\n' | grep '^\"id\":' | head -1 | cut -d: -f2); fi\nif [ -z \"$id\" ]; then echo \"release\
         \ create failed:\"; printf '%s\\n' \"$rel\"; exit 1; fi\necho \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz\
         \ dist/checksums.txt; do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\
         \n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization:\
@@ -77,12 +77,12 @@ jobs:
         \ licence.\"\necho \"creating release for ${tag} (actor ${GITHUB_ACTOR:-?})\"\nrel=$(curl -s -w\
         \ '\\nHTTP:%{http_code}' -X POST \"${api}/releases\" \\\n  -H \"Authorization: token ${TOKEN}\"\
         \ -H \"Content-Type: application/json\" \\\n  -d \"{\\\"tag_name\\\":\\\"${tag}\\\",\\\"name\\\
-        \":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\necho \"response: ${rel}\"; id=$(printf\
-        \ '%s' \"$rel\" | tr ',' '\\n' | grep '^\"id\":' | head -1 | cut -d: -f2)\nif [ -z \"$id\" ];\
-        \ then\n  id=$(curl -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" \\\
-        \n       | tr ',' '\\n' | grep '^\"id\":' | head -1 | cut -d: -f2)\nfi\nif [ -z \"$id\" ]; then\
-        \ id=$(curl -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" | tr ','\
-        \ '\\n' | grep '^\"id\":' | head -1 | cut -d: -f2); fi\nif [ -z \"$id\" ]; then echo \"release\
+        \":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\nid=$(printf '%s' \"$rel\" | sed 's/.*\"\
+        id\":\\([0-9]*\\).*/\\1/')\n[ -n \"$id\" ] && [ \"$id\" = \"${id#*http}\" ] || id=\nif [ -z \"\
+        $id\" ]; then\n  id=$(curl -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\"\
+        \ \\\n       | tr ',' '\\n' | grep '^\"id\":' | head -1 | cut -d: -f2)\nfi\nif [ -z \"$id\" ];\
+        \ then id=$(curl -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" | tr\
+        \ ',' '\\n' | grep '^\"id\":' | head -1 | cut -d: -f2); fi\nif [ -z \"$id\" ]; then echo \"release\
         \ create failed:\"; printf '%s\\n' \"$rel\"; exit 1; fi\necho \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz\
         \ dist/checksums.txt; do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\
         \n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization:\
