@@ -7,7 +7,7 @@ name: release
 jobs:
   build-macos:
     name: macOS arm64
-    runs-on: macos
+    runs-on: macos-arm64
     steps:
     - name: Checkout
       run: "set -eu\n# Runner hosts have no HTTPS credential for Iceberg; the repo's read-only deploy\
@@ -58,8 +58,7 @@ jobs:
         path: dist/aemon-aarch64-apple-darwin.tar.gz
   build-linux:
     name: Linux x86_64
-    runs-on:
-    - tomis-ci
+    runs-on: macos-arm64
     steps:
     - name: Checkout
       uses: actions/checkout@v4
