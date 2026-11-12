@@ -43,6 +43,7 @@ jobs:
         shell: /bin/bash
         run: |
           set -eu
+          echo "step2 start $(date)" >> /tmp/aemon-ci-build.log
           cd src
           if ! command -v cargo >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
