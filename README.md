@@ -1,5 +1,7 @@
 # aemon
 
+**Current release: `0.2.0`** — remote client/server, named model roles, scheduled crawler, provenance and licence tracking.
+
 Local documentation corpus for coding agents: 956 versioned documentations, 347 libraries,
 7.6 M chunks in one SQLite file, queried in ~10 ms, with a decision model that picks the
 library and a crawler that keeps sources current without spending tokens.
