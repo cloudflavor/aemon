@@ -35,8 +35,11 @@ jobs:
           set -eu
           echo "runner: $(uname -m) $(sw_vers -productVersion)"
           echo "workdir: $(pwd)"
+          # HTTPS has no usable credential on the runner keychain; the repo's read-only
+          # deploy key "ci-runner-macos" authenticates the clone over SSH instead.
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/id_ed25519_ci-host -o IdentitiesOnly=yes"
           git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
-            "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" src
+            "ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git" src
           cd src
           git log --oneline -1
 
@@ -102,8 +105,11 @@ jobs:
           set -eu
           echo "runner: $(uname -m) $(sw_vers -productVersion)"
           echo "workdir: $(pwd)"
+          # HTTPS has no usable credential on the runner keychain; the repo's read-only
+          # deploy key "ci-runner-macos" authenticates the clone over SSH instead.
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/id_ed25519_ci-host -o IdentitiesOnly=yes"
           git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
-            "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" src
+            "ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git" src
 
       - name: Build
         run: |
