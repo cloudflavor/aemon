@@ -83,3 +83,19 @@ jobs:
         sha256sum dist/aemon | head -c 80
 
         '
+    - name: Upload to the release
+      env:
+        TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: "set -eu\nout=\"dist/aemon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz\"\ncp LICENSE\
+        \ NOTICE dist/\ntar -C dist -czf \"$out\" aemon LICENSE NOTICE\nsha256sum \"$out\" > \"$out.sha256\"\
+        \napi=\"${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}\"\ntag=\"${GITHUB_REF_NAME}\"\n\
+        rel=$(curl -sk -X POST \"${api}/releases\" \\\n  -H \"Authorization: token ${TOKEN}\" -H \"Content-Type:\
+        \ application/json\" \\\n  -d \"{\\\"tag_name\\\":\\\"${tag}\\\",\\\"name\\\":\\\"aemon ${tag}\\\
+        \"}\")\nid=$(printf '%s' \"$rel\" | grep -o '\"id\":[0-9]*' | head -1 | cut -d: -f2)\nif [ -z\
+        \ \"$id\" ]; then\n  id=$(curl -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\"\
+        \ \\\n       | grep -o '\"id\":[0-9]*' | head -1 | cut -d: -f2)\nfi\n[ -n \"$id\" ] || { echo\
+        \ \"could not resolve release id for ${tag}\"; exit 1; }\necho \"release id ${id}\"\nfor f in\
+        \ dist/aemon-*.tar.gz dist/aemon-*.tar.gz.sha256; do\n  [ -f \"$f\" ] || continue\n  code=$(curl\
+        \ -sk -o /dev/null -w \"%{http_code}\" -X POST \"${api}/releases/${id}/assets?name=$(basename\
+        \ \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\" -F \"attachment=@${f}\")\n  echo \"asset\
+        \ $(basename \"$f\") -> HTTP $code\"\ndone\n"
