@@ -64,11 +64,7 @@ jobs:
     - tomis-ci
     steps:
     - name: Checkout
-      run: "set -eu\n# Container runner: use the Actions job token over HTTPS. The job image bakes the\
-        \ Home ARPA CA.\ngit clone --depth 1 --branch \"${GITHUB_REF_NAME}\" \\\n  \"https://oauth2:${GITHUB_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git\"\
-        \ src\ncd src && git log --oneline -1\n"
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
+      uses: actions/checkout@v4
     - name: Build
       env:
         AEMON_SKIP_SIGN: '1'
