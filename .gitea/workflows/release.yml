@@ -6,7 +6,6 @@ true:
   workflow_dispatch: null
 jobs:
   build-macos:
-    name: macOS arm64
     runs-on: macos
     steps:
     - name: Checkout
@@ -36,7 +35,6 @@ jobs:
         \ )\nls -la dist/\nbash \"$PWD/scripts/release-assets.sh\" dist\nbash \"$PWD/scripts/changelog.sh\"\
         \ \"${GITHUB_REF_NAME}\"\n"
   build-linux:
-    name: Linux x86_64
     runs-on: macos
     steps:
     - name: Checkout
