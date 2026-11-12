@@ -22,7 +22,7 @@ for line in sys.stdin:
 head_ref=$(git rev-parse HEAD)
 prev=""; prev_sha=""
 for (( i=${#all_tags[@]}-1; i>=0; i-- )); do
-  line=${all_tags[i]}; tname=${line% *}; tsha=${line%% *}
+  line=${all_tags[i]}; tsha=${line%% *}; tname=${line#* }
   # skip the tag being released itself (its peeled SHA may equal HEAD)
   if [ "$tname" = "$tag" ] || [ "$tsha" = "$head_ref" ]; then continue; fi
   for depth in 500 2000 10000; do
