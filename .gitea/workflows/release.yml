@@ -1,99 +1,70 @@
 name: release
-'on':
+on:
   push:
     tags:
-    - v*
-  workflow_dispatch: null
+      - v*
+  workflow_dispatch:
+
 jobs:
   build-macos:
     name: macOS arm64
     runs-on: macos
     steps:
-    - name: Checkout
-      run: 'set -eu
+      - name: Checkout
+        run: |
+          set -eu
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --depth 1 origin "refs/tags/${GITHUB_REF_NAME}"
+          git checkout 'FETCH_HEAD^{}'
+          git log --oneline -1
+      - name: Build
+        env:
+          TOKEN: ${{ github.token }}
+          CARGO_TARGET_DIR: /Users/builder/aemon-ci-target
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            . "$HOME/.cargo/env"
+          fi
+          MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked
+          test -x /Users/builder/aemon-ci-target/release/aemon
+          codesign --force --sign - /Users/builder/aemon-ci-target/release/aemon </dev/null || true
+          /Users/builder/aemon-ci-target/release/aemon --version
+          mkdir -p dist
+          tar -C /Users/builder/aemon-ci-target/release -czf dist/aemon-${GITHUB_REF_NAME}-aarch64-apple-darwin.tar.gz aemon
+          ( cd dist && shasum -a 256 aemon-*.tar.gz > aemon-aarch64-apple-darwin-checksums.txt )
+          ls -la dist/
+          bash "$PWD/scripts/release-assets.sh" dist
+      - name: Changelog
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          bash scripts/changelog.sh "${GITHUB_REF_NAME}"
 
-        git init .
-
-        git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-
-        git fetch --depth 1 origin "refs/tags/${GITHUB_REF_NAME}"
-
-        git checkout ''FETCH_HEAD^{}''
-
-        git log --oneline -1
-
-        '
-    - name: Build
-      env:
-        TOKEN: ${{ github.token }}
-        CARGO_TARGET_DIR: /Users/builder/aemon-ci-target
-      run: "set -euo pipefail\nif ! command -v cargo >/dev/null 2>&1; then\n  curl --proto '=https' --tlsv1.2\
-        \ -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal\n  . \"$HOME/.cargo/env\"\nfi\nMACOSX_DEPLOYMENT_TARGET=11.0\
-        \ cargo build --release --locked\ntest -x /Users/builder/aemon-ci-target/release/aemon\ncodesign\
-        \ --force --sign - /Users/builder/aemon-ci-target/release/aemon </dev/null || true\n/Users/builder/aemon-ci-target/release/aemon\
-        \ --version\nmkdir -p dist\ntar -C /Users/builder/aemon-ci-target/release -czf dist/aemon-${GITHUB_REF_NAME}-aarch64-apple-darwin.tar.gz\
-        \ aemon\n( cd dist && shasum -a 256 aemon-*.tar.gz > aemon-aarch64-apple-darwin-checksums.txt\
-        \ )\nls -la dist/\nset -eu\napi=\"${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}\"\ntag=\"\
-        ${GITHUB_REF_NAME}\"\nbody=\"Prebuilt binaries. The corpus is not distributed: sources/sources.json\
-        \ records every source and licence.\"\necho \"creating release for ${tag} (actor ${GITHUB_ACTOR:-?})\"\
-        \nrel=$(curl -s -w '\\nHTTP:%{http_code}' -X POST \"${api}/releases\" \\\n  -H \"Authorization:\
-        \ token ${TOKEN}\" -H \"Content-Type: application/json\" \\\n  -d \"{\\\"tag_name\\\":\\\"${tag}\\\
-        \",\\\"name\\\":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\nid=$(printf '%s' \"$rel\"\
-        \ | python3 -c 'import sys,json,re; t=sys.stdin.read(); m=re.search(r\"\\\"id\\\":([0-9]+)\",t);\
-        \ print(m.group(1) if m else \"\")' 2>/dev/null || true)\nif [ -z \"$id\" ]; then\n  id=$(curl\
-        \ -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" | python3 -c 'import\
-        \ sys,json; print(json.load(sys.stdin).get(\"id\",\"\"))' 2>/dev/null || true)\nfi\nif [ -z \"\
-        $id\" ]; then echo \"release create failed:\"; printf '%s\\n' \"$rel\"; exit 1; fi\necho \"release\
-        \ id ${id}\"\n# replace same-named assets from earlier runs of this tag (force-push retags)\n\
-        for f in dist/aemon-*; do\n  n=$(basename \"$f\")\n  [ -f \"$f\" ] || continue\n  old=$(curl -sk\
-        \ \"${api}/releases/${id}/assets\" -H \"Authorization: token ${TOKEN}\" | python3 -c \"\nimport\
-        \ sys,json\nprint(','.join(str(a['id']) for a in json.load(sys.stdin) if a['name']=='${n}'))\"\
-        \ 2>/dev/null || true)\n  for a in ${old//,/ }; do curl -sk -X DELETE \"${api}/releases/assets/$a\"\
-        \ -H \"Authorization: token ${TOKEN}\" >/dev/null; done\ndone\nfor f in dist/aemon-*; do\n  [\
-        \ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename\
-        \ \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\n\
-        done\n"
   build-linux:
     name: Linux x86_64
     runs-on: macos
     steps:
-    - name: Checkout
-      run: 'set -eu
-
-        git init .
-
-        git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-
-        git fetch --depth 1 origin "refs/tags/${GITHUB_REF_NAME}"
-
-        git checkout ''FETCH_HEAD^{}''
-
-        git log --oneline -1
-
-        '
-    - name: Build
-      env:
-        TOKEN: ${{ github.token }}
-        CARGO_TARGET_DIR: /tmp/ci-target
-      run: "cargo build --release\nmkdir -p dist\ntar -C /tmp/ci-target/release -czf dist/aemon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz\
-        \ aemon\n( cd dist && sha256sum aemon-*.tar.gz > aemon-x86_64-unknown-linux-gnu-checksums.txt\
-        \ )\nls -la dist/\nset -eu\napi=\"${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}\"\ntag=\"\
-        ${GITHUB_REF_NAME}\"\nbody=\"Prebuilt binaries. The corpus is not distributed: sources/sources.json\
-        \ records every source and licence.\"\necho \"creating release for ${tag} (actor ${GITHUB_ACTOR:-?})\"\
-        \nrel=$(curl -s -w '\\nHTTP:%{http_code}' -X POST \"${api}/releases\" \\\n  -H \"Authorization:\
-        \ token ${TOKEN}\" -H \"Content-Type: application/json\" \\\n  -d \"{\\\"tag_name\\\":\\\"${tag}\\\
-        \",\\\"name\\\":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\nid=$(printf '%s' \"$rel\"\
-        \ | python3 -c 'import sys,json,re; t=sys.stdin.read(); m=re.search(r\"\\\"id\\\":([0-9]+)\",t);\
-        \ print(m.group(1) if m else \"\")' 2>/dev/null || true)\nif [ -z \"$id\" ]; then\n  id=$(curl\
-        \ -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" | python3 -c 'import\
-        \ sys,json; print(json.load(sys.stdin).get(\"id\",\"\"))' 2>/dev/null || true)\nfi\nif [ -z \"\
-        $id\" ]; then echo \"release create failed:\"; printf '%s\\n' \"$rel\"; exit 1; fi\necho \"release\
-        \ id ${id}\"\n# replace same-named assets from earlier runs of this tag (force-push retags)\n\
-        for f in dist/aemon-*; do\n  n=$(basename \"$f\")\n  [ -f \"$f\" ] || continue\n  old=$(curl -sk\
-        \ \"${api}/releases/${id}/assets\" -H \"Authorization: token ${TOKEN}\" | python3 -c \"\nimport\
-        \ sys,json\nprint(','.join(str(a['id']) for a in json.load(sys.stdin) if a['name']=='${n}'))\"\
-        \ 2>/dev/null || true)\n  for a in ${old//,/ }; do curl -sk -X DELETE \"${api}/releases/assets/$a\"\
-        \ -H \"Authorization: token ${TOKEN}\" >/dev/null; done\ndone\nfor f in dist/aemon-*; do\n  [\
-        \ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename\
-        \ \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\n\
-        done\n"
+      - name: Checkout
+        run: |
+          set -eu
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --depth 1 origin "refs/tags/${GITHUB_REF_NAME}"
+          git checkout 'FETCH_HEAD^{}'
+          git log --oneline -1
+      - name: Build
+        env:
+          TOKEN: ${{ github.token }}
+          CARGO_TARGET_DIR: /tmp/ci-target
+        run: |
+          set -euo pipefail
+          cargo build --release
+          mkdir -p dist
+          tar -C /tmp/ci-target/release -czf dist/aemon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz aemon
+          ( cd dist && sha256sum aemon-*.tar.gz > aemon-x86_64-unknown-linux-gnu-checksums.txt )
+          ls -la dist/
+          bash "$PWD/scripts/release-assets.sh" dist
