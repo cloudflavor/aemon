@@ -69,11 +69,7 @@ jobs:
       run: 'cargo build --release
 
         '
-    - name: Walk
-      run: 'find target -maxdepth 2 -type d | wc -l
-
-        '
-    - name: After
-      run: 'echo survived
+    - name: Ls-target-root
+      run: 'ls target
 
         '
