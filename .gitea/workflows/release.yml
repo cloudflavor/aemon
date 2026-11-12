@@ -24,13 +24,29 @@ jobs:
 
         mkdir -p dist
 
-        tar -C /Users/builder/aemon-ci-target/release -czf dist/aemon-aarch64-apple-darwin.tar.gz aemon
+        tar -C /Users/builder/aemon-ci-target/release -czf dist/aemon-${GITHUB_REF_NAME}-aarch64-apple-darwin.tar.gz
+        aemon
+
+        shasum -a 256 dist/aemon-${GITHUB_REF_NAME}-aarch64-apple-darwin.tar.gz | sed "s| .*/| *|" > dist/aemon-${GITHUB_REF_NAME}-aarch64-apple-darwin.tar.gz.sha256
 
         ls -la dist/
 
         '
+    - name: Upload to the release
       env:
-        AEMON_PKG: aemon-aarch64-apple-darwin.tar.gz
+        TOKEN: ${{ github.token }}
+      run: "set -eu\napi=\"${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}\"\ntag=\"${GITHUB_REF_NAME}\"\
+        \nbody=\"Prebuilt binaries. The corpus is not distributed: sources/sources.json records every\
+        \ source and licence.\"\nrel=$(curl -sk -X POST \"${api}/releases\" \\\n  -H \"Authorization:\
+        \ token ${TOKEN}\" -H \"Content-Type: application/json\" \\\n  -d \"{\\\"tag_name\\\":\\\"${tag}\\\
+        \",\\\"name\\\":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\nid=$(printf '%s' \"$rel\"\
+        \ | grep -o '\"id\":[0-9]*' | head -1 | cut -d: -f2)\nif [ -z \"$id\" ]; then\n  id=$(curl -sk\
+        \ \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" \\\n       | grep -o '\"\
+        id\":[0-9]*' | head -1 | cut -d: -f2)\nfi\n[ -n \"$id\" ] || { echo \"could not resolve release\
+        \ id for ${tag}\"; exit 1; }\necho \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz dist/aemon-*.tar.gz.sha256;\
+        \ do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST\
+        \ \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\"\
+        \ -F \"attachment=@${f}\" >/dev/null\ndone\n"
   build-linux:
     name: Linux x86_64
     runs-on: macos
@@ -50,18 +66,30 @@ jobs:
 
         '
     - name: Package and upload
+      run: 'set -euo pipefail
+
+        mkdir -p dist
+
+        tar -C /tmp/ci-target/release -czf dist/aemon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz
+        aemon
+
+        sha256sum dist/aemon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz | sed "s| .*/| *|" > dist/aemon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz.sha256
+
+        ls -la dist/
+
+        '
+    - name: Upload to the release
       env:
-        TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: "set -eu\nout=\"dist/aemon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz\"\nmkdir -p dist\n\
-        cp /tmp/ci-target/release/aemon dist/aemon\ncp LICENSE NOTICE dist/\ntar -C dist -czf \"$out\"\
-        \ aemon LICENSE NOTICE\nsha256sum \"$out\" > \"$out.sha256\"\napi=\"${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}\"\
-        \ntag=\"${GITHUB_REF_NAME}\"\nrel=$(curl -sk -X POST \"${api}/releases\" \\\n  -H \"Authorization:\
+        TOKEN: ${{ github.token }}
+      run: "set -eu\napi=\"${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}\"\ntag=\"${GITHUB_REF_NAME}\"\
+        \nbody=\"Prebuilt binaries. The corpus is not distributed: sources/sources.json records every\
+        \ source and licence.\"\nrel=$(curl -sk -X POST \"${api}/releases\" \\\n  -H \"Authorization:\
         \ token ${TOKEN}\" -H \"Content-Type: application/json\" \\\n  -d \"{\\\"tag_name\\\":\\\"${tag}\\\
-        \",\\\"name\\\":\\\"aemon ${tag}\\\"}\")\nid=$(printf '%s' \"$rel\" | grep -o '\"id\":[0-9]*'\
-        \ | head -1 | cut -d: -f2)\nif [ -z \"$id\" ]; then\n  id=$(curl -sk \"${api}/releases/tags/${tag}\"\
-        \ -H \"Authorization: token ${TOKEN}\" \\\n       | grep -o '\"id\":[0-9]*' | head -1 | cut -d:\
-        \ -f2)\nfi\n[ -n \"$id\" ] || { echo \"could not resolve release id for ${tag}\"; exit 1; }\n\
-        echo \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz dist/aemon-*.tar.gz.sha256; do\n  [ -f\
-        \ \"$f\" ] || continue\n  code=$(curl -sk -o /dev/null -w \"%{http_code}\" -X POST \"${api}/releases/${id}/assets?name=$(basename\
-        \ \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\" -F \"attachment=@${f}\")\n  echo \"asset\
-        \ $(basename \"$f\") -> HTTP $code\"\ndone\n"
+        \",\\\"name\\\":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\nid=$(printf '%s' \"$rel\"\
+        \ | grep -o '\"id\":[0-9]*' | head -1 | cut -d: -f2)\nif [ -z \"$id\" ]; then\n  id=$(curl -sk\
+        \ \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" \\\n       | grep -o '\"\
+        id\":[0-9]*' | head -1 | cut -d: -f2)\nfi\n[ -n \"$id\" ] || { echo \"could not resolve release\
+        \ id for ${tag}\"; exit 1; }\necho \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz dist/aemon-*.tar.gz.sha256;\
+        \ do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST\
+        \ \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\"\
+        \ -F \"attachment=@${f}\" >/dev/null\ndone\n"
