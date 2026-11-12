@@ -1,5 +1,5 @@
 name: release
-true:
+"on":
   push:
     tags:
     - v*
