@@ -64,12 +64,11 @@ jobs:
     - tomis-ci
     steps:
     - name: Checkout
-      run: "set -eu\n# Same credential story as the darwin job: HTTPS has no usable credential here,\n\
-        # so both runners clone with the repo deploy key over SSH.\nKEY=\"$HOME/.ssh/id_ed25519_ci-host\"\
-        \n[ -f /etc/forgejo-runner/aemon-deploy-key ] && KEY=/etc/forgejo-runner/aemon-deploy-key\nexport\
-        \ GIT_SSH_COMMAND=\"ssh -i $KEY -o IdentitiesOnly=yes\"\ngit clone --depth 1 --branch \"${GITHUB_REF_NAME}\"\
-        \ \\\n  \"ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git\" src\ncd src && git\
-        \ log --oneline -1\n"
+      run: "set -eu\n# Container runner: use the Actions job token over HTTPS. The job image bakes the\
+        \ Home ARPA CA.\ngit clone --depth 1 --branch \"${GITHUB_REF_NAME}\" \\\n  \"https://oauth2:${GITHUB_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git\"\
+        \ src\ncd src && git log --oneline -1\n"
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
     - name: Build
       env:
         AEMON_SKIP_SIGN: '1'
@@ -95,3 +94,5 @@ jobs:
         for f in dist/aemon-*.tar.gz dist/aemon-*.tar.gz.sha256; do\n  [ -f \"$f\" ] || continue\n  curl\
         \ -sk -X POST \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization:\
         \ token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\ndone\n"
+      env:
+        TOKEN: ${{ github.token }}
