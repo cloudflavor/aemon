@@ -59,7 +59,8 @@ jobs:
       run: "set -x\ncargo build --release 2>&1 | tail -3\nmkdir -p dist\ntar -C /tmp/ci-target/release\
         \ -czf dist/aemon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz aemon\necho \"TAR=$?\"\n\
         ( cd dist && sha256sum aemon-*.tar.gz > checksums.txt )\necho \"SUM=$?\"\nls -la dist/\necho \"\
-        LS=$?\"\nset -eu\napi=\"${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}\"\ntag=\"${GITHUB_REF_NAME}\"\
+        LS=$?\"\nset -eu\necho \"server env:\"; env | grep -E \"^GITHUB_\" | sort\napi=\"${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}\"\
+        \necho \"tag lookup:\"; curl -sk \"${api}/tags/v0.3.0-rcN\" | head -c 300; echo\ntag=\"${GITHUB_REF_NAME}\"\
         \nbody=\"Prebuilt binaries. The corpus is not distributed: sources/sources.json records every\
         \ source and licence.\"\nrel=$(curl -sk -X POST \"${api}/releases\" \\\n  -H \"Authorization:\
         \ token ${TOKEN}\" -H \"Content-Type: application/json\" \\\n  -d \"{\\\"tag_name\\\":\\\"${tag}\\\
