@@ -6,17 +6,22 @@ set -uo pipefail
 tag="${1:?tag}"
 api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
 
-# The CI checkout is a shallow detached FETCH_HEAD: fetch full history so the
-# previous release tag exists locally. Progress goes to the log, never a pipe.
-timeout 240 git fetch --unshallow origin >/dev/null 2>&1 || timeout 120 git fetch --deepen=500 origin >/dev/null 2>&1 || true
-
-prev=$(git tag --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -v "^${tag}$" | head -1)
-if [ -z "$prev" ]; then
-  echo "no previous v-tag found locally; changelog will cover the full history" >&2
-fi
+# The checkout is shallow/detached. Resolve the previous release tag from the
+# remote and deepen until that SHA is reachable.
+prev_line=$(git ls-remote origin 'refs/tags/v[0-9]*^{}' | sed 's|.*refs/tags/||; s|\^{}$||' \
+  | grep -E '^[a-f0-9]{40}\s+v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vw "$tag" | sort -k2 -V | tail -1)
+prev=$(printf '%s' "$prev_line" | awk '{print $2}')
+prev_sha=$(printf '%s' "$prev_line" | awk '{print $1}')
 
 range="${tag}^{commit}"
-[ -n "$prev" ] && range="${prev}..${tag}^{commit}"
+if [ -n "${prev_sha:-}" ]; then
+  for depth in 500 2000 10000; do
+    git merge-base --is-ancestor "$prev_sha" HEAD 2>/dev/null && break
+    timeout 120 git fetch --deepen=$depth origin >/dev/null 2>&1 || true
+  done
+  if git cat-file -e "$prev_sha" 2>/dev/null; then range="${prev_sha}..${tag}^{commit}"; fi
+fi
+echo "prev=${prev:-none} sha=${prev_sha:-none}" >&2
 
 body=$(git log --no-merges --format='%s' "$range" | python3 - "$tag" "${prev:-}" <<'PY'
 import sys, re
@@ -58,6 +63,7 @@ PY
 
 if [ -z "$body" ]; then echo "empty changelog" >&2; exit 1; fi
 printf '%s\n' "$body" > /tmp/aemon-changelog-body.md
+wc -l /tmp/aemon-changelog-body.md >&2
 
 rel=$(curl -s -X POST "${api}/releases" \
   -H "Authorization: token ${TOKEN}" -H "Content-Type: application/json" \

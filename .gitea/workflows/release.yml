@@ -34,9 +34,9 @@ jobs:
         \ aemon\n( cd dist && shasum -a 256 aemon-*.tar.gz > aemon-aarch64-apple-darwin-checksums.txt\
         \ )\nls -la dist/\nbash \"$PWD/scripts/release-assets.sh\" dist\n# detached from the step-log\
         \ pipe (SIGPIPE/141) with a full transcript\nLOGF=/tmp/aemon-changelog-${GITHUB_RUN_ID}.log\n\
-        bash \"$PWD/scripts/changelog.sh\" \"${GITHUB_REF_NAME}\" > \"$LOGF\" 2>&1 < /dev/null &\npid=$!\n\
-        rc_wait=0\nwait \"$pid\" || rc_wait=$?\necho \"changelog rc=${rc_wait} log=${LOGF}\"\ntail -60\
-        \ \"$LOGF\""
+        bash -x \"$PWD/scripts/changelog.sh\" \"${GITHUB_REF_NAME}\" > \"$LOGF\" 2>&1 < /dev/null &\n\
+        pid=$!\nrc_wait=0\nwait \"$pid\" || rc_wait=$?\necho \"changelog rc=${rc_wait} log=${LOGF}\"\n\
+        tail -60 \"$LOGF\""
   build-linux:
     runs-on: macos
     steps:
