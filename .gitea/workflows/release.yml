@@ -47,6 +47,7 @@ jobs:
           cd src
           LOG=/tmp/aemon-ci-build.log
           : > "$LOG"
+          echo "STEP2 build start $(date -Iseconds)" >>"$LOG"
           echo "build output: $LOG"
           command -v sw_vers && sw_vers
           echo "SHELL=$0"; (set -o pipefail 2>/dev/null && echo "pipefail ok") || echo "pipefail unsupported in $0"
@@ -74,11 +75,15 @@ jobs:
           # unsigned binaries are killed on arm64 macOS; ad-hoc signing works unattended,
           # the developer identity fails with errSecInternalComponent in a headless session
           codesign --force --sign - target/release/aemon
+          echo "STEP2 done $(date -Iseconds)" >>"$LOG"
           target/release/aemon --version
 
       - name: Package
+        env:
+          AEMON_CI_STEP3: "1"
         run: |
           set -eu
+          echo "STEP3 package start $(date -Iseconds)" >>/tmp/aemon-ci-build.log
           cd src
           out="aemon-${GITHUB_REF_NAME}-aarch64-apple-darwin.tar.gz"
           mkdir -p ../dist
@@ -87,6 +92,7 @@ jobs:
           tar -C ../dist -czf "../$out" aemon LICENSE NOTICE
           shasum -a 256 "../$out" > "../$out.sha256"
           cat "../$out.sha256"
+          echo "STEP3 done $(date -Iseconds)" >>/tmp/aemon-ci-build.log
 
       - name: Upload to the release
         env:
@@ -138,13 +144,17 @@ jobs:
           cd src
           LOG=/tmp/aemon-ci-build.log
           : > "$LOG"
+          echo "STEP2 build start $(date -Iseconds)" >>"$LOG"
           echo "build output: $LOG"
           command -v sw_vers && sw_vers
           echo "SHELL=$0"; (set -o pipefail 2>/dev/null && echo "pipefail ok") || echo "pipefail unsupported in $0"
           cargo build --release --locked
+          echo "STEP2 done $(date -Iseconds)" >>"$LOG"
           target/release/aemon --version
 
-      - name: Package and upload
+      - name: Package
+        env:
+          AEMON_CI_STEP3: "1" and upload
         env:
           TOKEN: ${{ github.token }}
         run: |
