@@ -51,6 +51,16 @@ if [ -n "${prev_sha:-}" ] && [ "$n_in_range" -le 1 ]; then
 fi
 echo "commits in range: ${n_in_range}" >&2
 
+# The runner checks out with --depth=1, so the fetched history starts at HEAD.
+# Deepen to the previous tag *before* collecting subjects; otherwise git log
+# sees only the single grafted commit and the changelog comes back empty.
+if [ -n "${prev_sha:-}" ]; then
+  for depth in 500 2000 10000; do
+    git cat-file -e "$prev_sha" 2>/dev/null && break
+    timeout 300 git fetch --deepen=$depth origin >/dev/null 2>&1 || true
+  done
+fi
+
 range="$head_ref"
 if [ -n "${prev_sha:-}" ]; then
   # A --depth=1 checkout is also *shallow*: deepen refuses to cross a shallow

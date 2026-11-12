@@ -34,7 +34,7 @@ fi
 curl -sk "${api}/releases/${id}/assets" -H "Authorization: ${PURGE_AUTH}" \
   | python3 -c 'import sys,json; [print(a["id"]) for a in json.load(sys.stdin) if isinstance(a.get("id"),int)]' \
   | while read -r a; do
-      code=$(curl -sk -o /dev/null -w '%{http_code}' -X DELETE "${api}/releases/assets/${a}" -H "Authorization: ${PURGE_AUTH}")
+      code=$(curl -sk -o /dev/null -w '%{http_code}' -X DELETE "${api}/releases/${id}/assets/${a}" -H "Authorization: ${PURGE_AUTH}")
       echo "deleted asset ${a}: HTTP ${code}"
     done
 
