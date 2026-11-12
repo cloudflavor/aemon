@@ -21,13 +21,9 @@ on:
 jobs:
   build-macos:
     name: macOS arm64
-    # No macOS runner is registered on Iceberg yet, so this job can never be scheduled -
-    # and an unschedulable job holds the whole run at waiting, which also blocks linux
-    # publishing. Set the repo variable MACOS_RUNNER_READY to true once ci-host shows
-    # idle in Site Administration -> Actions with a macos label.
-    # ci-host must match with `macos:host` (host executor). A bare `macos` label matched,
-    # but the job then ran under a docker executor Darwin cannot provide: it reported
-    # success without cloning or building anything.
+    # ci-host registers with the connection label `macos:host`: the `:host` suffix selects
+    # the host executor, which is the only thing that can run on Darwin. A bare `macos`
+    # connection label makes v13.2.1 refuse to start ("Docker Engine socket not found").
     runs-on: macos
     steps:
       - name: Checkout
@@ -44,31 +40,22 @@ jobs:
           git log --oneline -1
 
       - name: Build
+        shell: /bin/bash
         run: |
-          set -euo pipefail
+          set -eu
           cd src
-          LOG=/tmp/aemon-ci-build.log
-          : > "$LOG"
-          echo "build output: $LOG"
-          command -v sw_vers && sw_vers
-          echo "SHELL=$0"; (set -o pipefail 2>/dev/null && echo "pipefail ok") || echo "pipefail unsupported in $0"
           if ! command -v cargo >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
             . "$HOME/.cargo/env"
           fi
-          MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked 2>&1 | tee -a "$LOG"
-          test -x target/release/aemon || { echo "BUILD FAILED, see $LOG"; tail -40 "$LOG"; exit 1; }
-          # unsigned binaries are killed on arm64 macOS
-          # Ad-hoc signature ("--sign -") is what a CI box does: no keychain identity, no
-          # interactivity. The developer identity fails with errSecInternalComponent in a
-          # headless runner session, so it is only a fallback.
-          # Ad-hoc signature, explicitly. `| tee` was hiding codesign's exit status under
-          # pipefail's exception to pipelines, and the developer identity fails headless.
-          codesign --force --sign - target/release/aemon 2>&1 | tee -a "$LOG"
-          echo "signed (ad-hoc)"
+          MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked
+          # unsigned binaries are killed on arm64 macOS; ad-hoc signing works unattended,
+          # the developer identity fails with errSecInternalComponent in a headless session
+          codesign --force --sign - target/release/aemon
           target/release/aemon --version
 
       - name: Package
+        shell: /bin/bash
         run: |
           set -eu
           cd src
@@ -115,13 +102,12 @@ jobs:
       - name: Checkout
         run: |
           set -eu
-          echo "runner: $(uname -m) $(sw_vers -productVersion)"
+          echo "runner: $(uname -m)"
           echo "workdir: $(pwd)"
-          # HTTPS has no usable credential on the runner keychain; the repo's read-only
-          # deploy key "ci-runner-macos" authenticates the clone over SSH instead.
-          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/id_ed25519_ci-host -o IdentitiesOnly=yes"
+          # The linux host runner gets the job token from the Actions runtime; on macOS the
+          # equivalent HTTPS auth fails, so that job clones over SSH with a deploy key.
           git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
-            "ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git" src
+            "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" src
 
       - name: Build
         run: |
