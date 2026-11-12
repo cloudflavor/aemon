@@ -1,0 +1,87 @@
+name: runner-probe
+
+# One job per candidate label, so a single push shows which labels have a live runner.
+# Jobs whose label has no runner stay queued; that is the answer too.
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  probe-macos:
+    name: probe macos
+    runs-on: [macos]
+    steps:
+      - name: who am I
+        run: |
+          echo "label: macos"
+          uname -a
+          (sw_vers || true)
+          (cargo --version || true)
+          (xcodebuild -version || true)
+          echo PROBE_OK_macos
+
+  probe-macos_arm64:
+    name: probe macos-arm64
+    runs-on: [macos-arm64]
+    steps:
+      - name: who am I
+        run: |
+          echo "label: macos-arm64"
+          uname -a
+          (sw_vers || true)
+          (cargo --version || true)
+          (xcodebuild -version || true)
+          echo PROBE_OK_macos_arm64
+
+  probe-darwin:
+    name: probe darwin
+    runs-on: [darwin]
+    steps:
+      - name: who am I
+        run: |
+          echo "label: darwin"
+          uname -a
+          (sw_vers || true)
+          (cargo --version || true)
+          (xcodebuild -version || true)
+          echo PROBE_OK_darwin
+
+  probe-macos_14:
+    name: probe macos-14
+    runs-on: [macos-14]
+    steps:
+      - name: who am I
+        run: |
+          echo "label: macos-14"
+          uname -a
+          (sw_vers || true)
+          (cargo --version || true)
+          (xcodebuild -version || true)
+          echo PROBE_OK_macos_14
+
+  probe-arm64:
+    name: probe arm64
+    runs-on: [arm64]
+    steps:
+      - name: who am I
+        run: |
+          echo "label: arm64"
+          uname -a
+          (sw_vers || true)
+          (cargo --version || true)
+          (xcodebuild -version || true)
+          echo PROBE_OK_arm64
+
+  probe-tomis_ci:
+    name: probe tomis-ci
+    runs-on: [tomis-ci]
+    steps:
+      - name: who am I
+        run: |
+          echo "label: tomis-ci"
+          uname -a
+          (sw_vers || true)
+          (cargo --version || true)
+          (xcodebuild -version || true)
+          echo PROBE_OK_tomis_ci
