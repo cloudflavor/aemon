@@ -65,7 +65,12 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-    - name: Sleep
-      run: 'date -Iseconds; sleep 120; date -Iseconds
+    - name: Build
+      env:
+        RUSTC_WRAPPER: ''
+        CARGO_TARGET_DIR: /tmp/ci-target
+      run: 'cargo build --release --locked
+
+        target/release/aemon --version
 
         '
