@@ -40,8 +40,19 @@ jobs:
     runs-on: macos
     steps:
     - name: Checkout
-      run: "set -eu\ngit clone --depth 1 --branch \"${GITHUB_REF_NAME}\" \\\n  \"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git\"\
-        \ .\ngit log --oneline -1\n"
+      run: 'set -eu
+
+        git init .
+
+        git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+
+        git fetch --depth 1 origin "refs/tags/${GITHUB_REF_NAME}"
+
+        git checkout FETCH_HEAD
+
+        git log --oneline -1
+
+        '
     - name: Build
       env:
         TOKEN: ${{ github.token }}
