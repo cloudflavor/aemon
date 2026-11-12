@@ -1,0 +1,19 @@
+name: net-probe
+
+on:
+  workflow_dispatch:
+
+jobs:
+  netprobe:
+    name: can CI hosts reach ci-host
+    runs-on: [tomis-host]
+    steps:
+      - name: probe
+        run: |
+          echo "host: $(uname -s) $(hostname)"
+          for h in runner.example.com runner-wg.example.com; do
+            printf "%-24s %s\n" "$h" "$(getent ahostsv4 $h | awk '{print $1}' | paste -sd, -)"
+          done
+          for ip in 203.0.113.10 198.51.100.30; do
+            (timeout 4 bash -tc "echo > /dev/tcp/$ip/22" 2>/dev/null && echo "$ip:22 OPEN") || echo "$ip:22 unreachable"
+          done
