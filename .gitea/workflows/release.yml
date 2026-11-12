@@ -23,6 +23,8 @@ jobs:
         \ --release --locked 2>&1 | tee -a \"$LOG\"\ntest -x target/release/aemon || { echo \"BUILD FAILED\"\
         ; tail -40 \"$LOG\"; exit 1; }\ncodesign --force --sign - target/release/aemon </dev/null >>\"\
         $LOG\" 2>>\"$LOG\" &\nwait $! || true\ntarget/release/aemon --version\n"
+      env:
+        CARGO_TARGET_DIR: /Users/builder/aemon-ci-target
     - name: Package
       run: 'set -eu
 
