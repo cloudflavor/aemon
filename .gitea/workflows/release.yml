@@ -69,7 +69,7 @@ jobs:
       run: 'cargo build --release
 
         '
-    - name: Sleep10
-      run: 'sleep 10; echo ok
+    - name: Cargo-metadata
+      run: 'cargo metadata --no-deps --format-version 1 | head -c 100
 
         '
