@@ -23,7 +23,8 @@ head_ref=$(git rev-parse HEAD)
 prev=""; prev_sha=""
 for (( i=${#all_tags[@]}-1; i>=0; i-- )); do
   line=${all_tags[i]}; tname=${line% *}; tsha=${line%% *}
-  [ "$tname" = "$tag" ] && continue
+  # skip the tag being released itself (its peeled SHA may equal HEAD)
+  if [ "$tname" = "$tag" ] || [ "$tsha" = "$head_ref" ]; then continue; fi
   for depth in 500 2000 10000; do
     git cat-file -e "$tsha" 2>/dev/null && break
     timeout 120 git fetch --deepen=$depth origin >/dev/null 2>&1 || true
