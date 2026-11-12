@@ -42,7 +42,13 @@ if [ -n "${prev_sha:-}" ]; then
     git cat-file -e "$prev_sha" 2>/dev/null && git merge-base --is-ancestor "$prev_sha" "$head_ref" 2>/dev/null && break
     timeout 120 git fetch --deepen=$depth origin >/dev/null 2>&1 || true
   done
-  if git cat-file -e "$prev_sha" 2>/dev/null; then range="${prev_sha}..${head_ref}"; fi
+  if git cat-file -e "$prev_sha" 2>/dev/null && git merge-base --is-ancestor "$prev_sha" "$head_ref" 2>/dev/null; then
+    range="${prev_sha}..${head_ref}"
+  else
+    # grafted shallow history: take everything reachable, minus what the prev tag itself contains
+    range="^${prev_sha} ${head_ref}"
+    git fetch --deepen=10000 origin >/dev/null 2>&1 || true
+  fi
 fi
 
 body=$(git log --no-merges --format='%s' "$range" | python3 - "$tag" "${prev:-}" <<'PY'
