@@ -1,8 +1,9 @@
-name: Main
-
-on:
-  "push":
-    branches: ["main"]
+name: main
+"on":
+  push:
+    branches:
+    - main
+  workflow_dispatch: null
 
 jobs:
   check:

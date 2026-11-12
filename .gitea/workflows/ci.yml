@@ -1,8 +1,8 @@
-name: CI
-
-on:
-  "pull_request":
-    branches: ["**"]
+name: ci
+"on":
+  pull_request:
+    branches:
+    - "**"
 
 jobs:
   check:
