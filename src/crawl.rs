@@ -49,6 +49,7 @@ pub struct RunOpts {
     pub max_pages: Option<usize>,
     /// only sources whose last_run is older than this many hours
     pub due_hours: Option<u64>,
+    /// 0 = process every due source in one pass
     pub limit_sources: usize,
 }
 
@@ -106,7 +107,7 @@ pub fn sources(conn: &Connection) -> Result<Vec<Source>> {
 
 pub fn status(conn: &Connection) -> Result<Vec<(String, String, Option<String>, i64, i64, i64)>> {
     let mut stmt = conn.prepare(
-        "select name, base_url, last_run, pages_seen, pages_new, pages_changed
+        "select name, base_url, last_run, pages_discovered, pages_fetched, pages_changed
            from crawl_sources order by name",
     )?;
     let rows = stmt.query_map([], |r| {
@@ -154,7 +155,9 @@ pub fn run(conn: &mut Connection, opts: &RunOpts) -> Result<RunStats> {
             }
         });
     }
-    selected.truncate(opts.limit_sources.max(1));
+    if opts.limit_sources > 0 {
+        selected.truncate(opts.limit_sources);
+    }
     if selected.is_empty() {
         return Ok(RunStats::default());
     }
@@ -171,7 +174,7 @@ pub fn run(conn: &mut Connection, opts: &RunOpts) -> Result<RunStats> {
                 conn.execute(
                     "update crawl_sources
                         set last_run = datetime('now'), last_status = 'ok',
-                            pages_seen = ?2, pages_new = ?3, pages_changed = ?4
+                            pages_discovered = ?2, pages_fetched = ?3, pages_changed = ?4
                       where name = ?1",
                     params![src.name, seen as i64, fetched as i64, changed as i64],
                 )?;

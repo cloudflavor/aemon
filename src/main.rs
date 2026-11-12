@@ -344,9 +344,12 @@ enum CrawlCmd {
         /// Only sources whose last run is older than this many hours
         #[arg(long)]
         due_hours: Option<u64>,
-        /// How many sources to process in this invocation
+        /// How many sources to process (0 = every due source)
         #[arg(long, default_value_t = 3)]
         limit_sources: usize,
+        /// Process every due source, ignoring --limit-sources
+        #[arg(long)]
+        all_due: bool,
     },
 }
 
@@ -569,12 +572,12 @@ fn main() -> Result<()> {
                     println!("no crawl sources");
                 }
                 println!(
-                    "{:<18} {:<34} {:<20} {:>6} {:>6} {:>6}",
-                    "SOURCE", "BASE URL", "LAST RUN", "SEEN", "FETCH", "CHANGED"
+                    "{:<18} {:<34} {:<20} {:>10} {:>8} {:>8}",
+                    "SOURCE", "BASE URL", "LAST RUN", "DISCOVERED", "FETCHED", "CHANGED"
                 );
                 for (name, base, last, seen, new, changed) in rows {
                     println!(
-                        "{:<18} {:<34} {:<20} {:>6} {:>6} {:>6}",
+                        "{:<18} {:<34} {:<20} {:>10} {:>8} {:>8}",
                         name,
                         base,
                         last.as_deref().unwrap_or("-"),
@@ -589,6 +592,7 @@ fn main() -> Result<()> {
                 max_pages,
                 due_hours,
                 limit_sources,
+                all_due,
             } => {
                 let stats = crawl::run(
                     &mut conn,
@@ -596,7 +600,7 @@ fn main() -> Result<()> {
                         source,
                         max_pages,
                         due_hours,
-                        limit_sources,
+                        limit_sources: if all_due { 0 } else { limit_sources },
                     },
                 )?;
                 println!(

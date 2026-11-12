@@ -42,8 +42,12 @@ the model is spent when you ask a question; the crawler runs on a timer.
   pages first, so a repeated `--max-pages 50` pass keeps extending the corpus instead of
   re-walking the top of the site.
 
-Scheduling is in `deploy/`: `aemon-crawl.service` (oneshot, `Nice=10`, idle IO) and
-`aemon-crawl.timer` (08/12/16/20 with a 15-minute jitter). Enable with
+Scheduling is in `deploy/`: `aemon-crawl.service`
+(`crawl run --due-hours 48 --all-due --max-pages 400`, oneshot, `Nice=10`, idle IO) and
+`aemon-crawl.timer` (every other calendar day at 09:17 ± 30 min). `--all-due` matters: with
+a fixed `--limit-sources` a 20-source list took a week to cycle, so "every 48 hours" was
+only a floor. `--due-hours 48` is still enforced inside the crawler, so a duplicated or
+manual run does nothing. Enable with
 `systemctl --user link $PWD/deploy/*.service $PWD/deploy/*.timer && systemctl --user enable --now aemon-crawl.timer`.
 
 ## The decider (`--auto`)
