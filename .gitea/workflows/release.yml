@@ -11,10 +11,11 @@ jobs:
     steps:
     - name: Checkout
       run: "set -eu\n# The runner user has no HTTPS credential for Iceberg; the repo's read-only deploy\
-        \ key\n# \"ci-runner-macos\" authenticates this clone over SSH instead.\nexport GIT_SSH_COMMAND=\"\
-        ssh -i $HOME/.ssh/id_ed25519_ci-host -o IdentitiesOnly=yes\"\ngit clone --depth 1 --branch \"\
-        ${GITHUB_REF_NAME}\" \\\n  \"ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git\"\
-        \ src\ncd src && git log --oneline -1\n"
+        \ key\n# \"ci-runner-macos\" authenticates this clone over SSH instead.\nKEY=\"$HOME/.ssh/id_ed25519_ci-host\"\
+        \n[ -f /etc/forgejo-runner/aemon-deploy-key ] && KEY=/etc/forgejo-runner/aemon-deploy-key\nexport\
+        \ GIT_SSH_COMMAND=\"ssh -i $KEY -o IdentitiesOnly=yes\"\ngit clone --depth 1 --branch \"${GITHUB_REF_NAME}\"\
+        \ \\\n  \"ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git\" src\ncd src && git\
+        \ log --oneline -1\n"
     - name: Build
       run: "set -euo pipefail\ncd src\nif ! command -v cargo >/dev/null 2>&1; then\n  curl --proto '=https'\
         \ --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal\n  . \"$HOME/.cargo/env\"\
@@ -64,9 +65,11 @@ jobs:
     steps:
     - name: Checkout
       run: "set -eu\n# Same credential story as the darwin job: HTTPS has no usable credential here,\n\
-        # so both runners clone with the repo deploy key over SSH.\nexport GIT_SSH_COMMAND=\"ssh -i $HOME/.ssh/id_ed25519_ci-host\
-        \ -o IdentitiesOnly=yes\"\ngit clone --depth 1 --branch \"${GITHUB_REF_NAME}\" \\\n  \"ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git\"\
-        \ src\ncd src && git log --oneline -1\n"
+        # so both runners clone with the repo deploy key over SSH.\nKEY=\"$HOME/.ssh/id_ed25519_ci-host\"\
+        \n[ -f /etc/forgejo-runner/aemon-deploy-key ] && KEY=/etc/forgejo-runner/aemon-deploy-key\nexport\
+        \ GIT_SSH_COMMAND=\"ssh -i $KEY -o IdentitiesOnly=yes\"\ngit clone --depth 1 --branch \"${GITHUB_REF_NAME}\"\
+        \ \\\n  \"ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git\" src\ncd src && git\
+        \ log --oneline -1\n"
     - name: Build
       env:
         AEMON_SKIP_SIGN: '1'
