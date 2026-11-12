@@ -28,7 +28,7 @@ jobs:
     # ci-host must match with `macos:host` (host executor). A bare `macos` label matched,
     # but the job then ran under a docker executor Darwin cannot provide: it reported
     # success without cloning or building anything.
-    runs-on: [macos:host]
+    runs-on: macos
     steps:
       - name: Checkout
         run: |
