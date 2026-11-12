@@ -9,6 +9,8 @@ jobs:
     runs-on: macos
     steps:
     - name: Checkout
+      env:
+        TOKEN: ${{ github.token }}
       run: 'set -eu
 
         git init .
@@ -41,6 +43,8 @@ jobs:
     runs-on: macos
     steps:
     - name: Checkout
+      env:
+        TOKEN: ${{ github.token }}
       run: 'set -eu
 
         git init .
