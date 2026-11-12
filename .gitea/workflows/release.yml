@@ -17,34 +17,13 @@ jobs:
         \ \"${GITHUB_REF_NAME}\" \\\n  \"ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git\"\
         \ src\ncd src && git log --oneline -1\n"
     - name: Build
-      run: "set -euo pipefail\ncd src\nLOG=/tmp/aemon-ci-build.log\n: > \"$LOG\"\nif ! command -v cargo\
-        \ >/dev/null 2>&1; then\n  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s --\
-        \ -y --profile minimal\n  . \"$HOME/.cargo/env\"\nfi\nMACOSX_DEPLOYMENT_TARGET=11.0 cargo build\
-        \ --release --locked 2>&1 | tee -a \"$LOG\"\ntest -x target/release/aemon || { echo \"BUILD FAILED\"\
-        ; tail -40 \"$LOG\"; exit 1; }\ncodesign --force --sign - target/release/aemon </dev/null >>\"\
-        $LOG\" 2>>\"$LOG\" &\nwait $! || true\ntarget/release/aemon --version\n"
+      run: "set -euo pipefail\ncd src\nif ! command -v cargo >/dev/null 2>&1; then\n  curl --proto '=https'\
+        \ --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal\n  . \"$HOME/.cargo/env\"\
+        \nfi\nMACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked\ntest -x /Users/builder/aemon-ci-target/release/aemon\n\
+        codesign --force --sign - /Users/builder/aemon-ci-target/release/aemon </dev/null || true\n/Users/builder/aemon-ci-target/release/aemon\
+        \ --version\n"
       env:
         CARGO_TARGET_DIR: /Users/builder/aemon-ci-target
-    - name: Package
-      run: 'set -eu
-
-        cd src
-
-        out="dist/aemon-${GITHUB_REF_NAME}-aarch64-apple-darwin.tar.gz"
-
-        mkdir -p dist
-
-        cp target/release/aemon dist/aemon
-
-        cp LICENSE NOTICE dist/
-
-        tar -C dist -czf "$out" aemon LICENSE NOTICE
-
-        shasum -a 256 "$out" > "$out.sha256"
-
-        cat "$out.sha256"
-
-        '
     - name: Upload to the release
       env:
         TOKEN: ${{ github.token }}
@@ -60,6 +39,23 @@ jobs:
         \ do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST\
         \ \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\"\
         \ -F \"attachment=@${f}\" >/dev/null\ndone\n"
+    - name: Package and Upload
+      run: 'set -euo pipefail
+
+        mkdir -p dist
+
+        tar -C /Users/builder/aemon-ci-target/release -czf dist/aemon-aarch64-apple-darwin.tar.gz aemon
+
+        ls -la dist/
+
+        '
+      env:
+        AEMON_PKG: aemon-aarch64-apple-darwin.tar.gz
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: aemon-aarch64-apple-darwin
+        path: dist/aemon-aarch64-apple-darwin.tar.gz
   build-linux:
     name: Linux x86_64
     runs-on:
