@@ -18,7 +18,7 @@ jobs:
 
         git fetch --depth 1 origin "refs/tags/${GITHUB_REF_NAME}"
 
-        git checkout FETCH_HEAD
+        git checkout ''FETCH_HEAD^{}''
 
         git log --oneline -1
 
@@ -40,11 +40,13 @@ jobs:
         \":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\nid=$(printf '%s' \"$rel\" | tr ',' '\\\
         n' | grep '^\"id\":' | head -1 | cut -d: -f2)\nif [ -z \"$id\" ]; then\n  id=$(curl -sk \"${api}/releases/tags/${tag}\"\
         \ -H \"Authorization: token ${TOKEN}\" \\\n       | tr ',' '\\n' | grep '^\"id\":' | head -1 |\
-        \ cut -d: -f2)\nfi\nif [ -z \"$id\" ]; then echo \"release create failed:\"; printf '%s\\n' \"\
-        $rel\"; exit 1; fi\necho \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz dist/checksums.txt;\
-        \ do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST\
-        \ \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\"\
-        \ -F \"attachment=@${f}\" >/dev/null\ndone\n"
+        \ cut -d: -f2)\nfi\nif [ -z \"$id\" ]; then id=$(curl -sk \"${api}/releases/tags/${tag}\" -H \"\
+        Authorization: token ${TOKEN}\" | tr ',' '\\n' | grep '^\"id\":' | head -1 | cut -d: -f2); fi\n\
+        if [ -z \"$id\" ]; then echo \"release create failed:\"; printf '%s\\n' \"$rel\"; exit 1; fi\n\
+        echo \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz dist/checksums.txt; do\n  [ -f \"$f\"\
+        \ ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename\
+        \ \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\n\
+        done\n"
   build-linux:
     name: Linux x86_64
     runs-on: macos
@@ -58,7 +60,7 @@ jobs:
 
         git fetch --depth 1 origin "refs/tags/${GITHUB_REF_NAME}"
 
-        git checkout FETCH_HEAD
+        git checkout ''FETCH_HEAD^{}''
 
         git log --oneline -1
 
@@ -76,8 +78,10 @@ jobs:
         \":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\nid=$(printf '%s' \"$rel\" | tr ',' '\\\
         n' | grep '^\"id\":' | head -1 | cut -d: -f2)\nif [ -z \"$id\" ]; then\n  id=$(curl -sk \"${api}/releases/tags/${tag}\"\
         \ -H \"Authorization: token ${TOKEN}\" \\\n       | tr ',' '\\n' | grep '^\"id\":' | head -1 |\
-        \ cut -d: -f2)\nfi\nif [ -z \"$id\" ]; then echo \"release create failed:\"; printf '%s\\n' \"\
-        $rel\"; exit 1; fi\necho \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz dist/checksums.txt;\
-        \ do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST\
-        \ \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\"\
-        \ -F \"attachment=@${f}\" >/dev/null\ndone\n"
+        \ cut -d: -f2)\nfi\nif [ -z \"$id\" ]; then id=$(curl -sk \"${api}/releases/tags/${tag}\" -H \"\
+        Authorization: token ${TOKEN}\" | tr ',' '\\n' | grep '^\"id\":' | head -1 | cut -d: -f2); fi\n\
+        if [ -z \"$id\" ]; then echo \"release create failed:\"; printf '%s\\n' \"$rel\"; exit 1; fi\n\
+        echo \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz dist/checksums.txt; do\n  [ -f \"$f\"\
+        \ ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename\
+        \ \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\n\
+        done\n"
