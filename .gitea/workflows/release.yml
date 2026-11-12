@@ -65,9 +65,3 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-    - name: Build
-      run: 'cargo build --release --locked
-
-        target/release/aemon --version
-
-        '
