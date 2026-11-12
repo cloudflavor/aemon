@@ -31,8 +31,17 @@ else
   echo "asset purge: no runner token file, falling back to workflow token"
   PURGE_AUTH="token ${TOKEN}"
 fi
+# Purge only the assets THIS platform is about to upload. Both jobs share one
+# release; a full purge would delete the other platform's assets (they finish at
+# different times and the last writer would otherwise win with a partial set).
+ours=$(ls "$dist" | sed 's/\./\\./g' | paste -sd'|' -)
 curl -sk "${api}/releases/${id}/assets" -H "Authorization: ${PURGE_AUTH}" \
-  | python3 -c 'import sys,json; [print(a["id"]) for a in json.load(sys.stdin) if isinstance(a.get("id"),int)]' \
+  | OURS="$ours" python3 -c '
+import sys, json, os, re
+ours = re.compile("^(" + os.environ["OURS"] + ")$")
+for a in json.load(sys.stdin):
+    if isinstance(a.get("id"), int) and ours.match(a.get("name") or ""):
+        print(a["id"])' \
   | while read -r a; do
       code=$(curl -sk -o /dev/null -w '%{http_code}' -X DELETE "${api}/releases/${id}/assets/${a}" -H "Authorization: ${PURGE_AUTH}")
       echo "deleted asset ${a}: HTTP ${code}"
