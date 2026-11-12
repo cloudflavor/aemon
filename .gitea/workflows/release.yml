@@ -69,7 +69,7 @@ jobs:
       run: 'cargo build --release
 
         '
-    - name: Du
-      run: 'du -sh target 2>/dev/null | head -1
+    - name: Touch-root
+      run: 'touch marker.txt; ls marker.txt
 
         '
