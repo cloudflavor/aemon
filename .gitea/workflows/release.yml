@@ -60,8 +60,10 @@ jobs:
           # Ad-hoc signature ("--sign -") is what a CI box does: no keychain identity, no
           # interactivity. The developer identity fails with errSecInternalComponent in a
           # headless runner session, so it is only a fallback.
-          codesign --force --sign - target/release/aemon 2>&1 | tee -a "$LOG" \
-            || codesign --force --sign "Apple Development: Victor Palade (AU866U7VJZ)" target/release/aemon 2>&1 | tee -a "$LOG"
+          # Ad-hoc signature, explicitly. `| tee` was hiding codesign's exit status under
+          # pipefail's exception to pipelines, and the developer identity fails headless.
+          codesign --force --sign - target/release/aemon 2>&1 | tee -a "$LOG"
+          echo "signed (ad-hoc)"
           target/release/aemon --version
 
       - name: Package
