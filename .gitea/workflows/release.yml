@@ -57,7 +57,11 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked 2>&1 | tee -a "$LOG"
           test -x target/release/aemon || { echo "BUILD FAILED, see $LOG"; tail -40 "$LOG"; exit 1; }
           # unsigned binaries are killed on arm64 macOS
-          codesign --force --sign - target/release/aemon 2>&1 | tee -a "$LOG" || { echo "CODESIGN FAILED"; tail -20 "$LOG"; exit 1; }
+          # Ad-hoc signature ("--sign -") is what a CI box does: no keychain identity, no
+          # interactivity. The developer identity fails with errSecInternalComponent in a
+          # headless runner session, so it is only a fallback.
+          codesign --force --sign - target/release/aemon 2>&1 | tee -a "$LOG" \
+            || codesign --force --sign "Apple Development: Victor Palade (AU866U7VJZ)" target/release/aemon 2>&1 | tee -a "$LOG"
           target/release/aemon --version
 
       - name: Package
