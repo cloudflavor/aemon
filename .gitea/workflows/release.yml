@@ -42,7 +42,7 @@ jobs:
 
       - name: Build
         run: |
-          set -eu
+          set -euo pipefail
           cd src
           if ! command -v cargo >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
@@ -107,7 +107,7 @@ jobs:
 
       - name: Build
         run: |
-          set -eu
+          set -euo pipefail
           cd src
           cargo build --release --locked
           target/release/aemon --version
