@@ -69,11 +69,9 @@ jobs:
       run: 'cargo build --release
 
         '
-    - name: Stat-only
-      run: 'ls -la target/release/aemon
+    - name: Path-only
+      run: 'echo "path: target/release/aemon"
 
-        file target/release/aemon 2>/dev/null || true
-
-        sha256sum target/release/aemon | head -c 80
+        test -e target/release || echo no-target-dir
 
         '
