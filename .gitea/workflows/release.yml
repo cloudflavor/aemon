@@ -10,17 +10,13 @@ jobs:
     runs-on: macos
     steps:
     - name: Checkout
-      run: "set -eu\n# Runner hosts have no HTTPS credential for Iceberg; the repo's read-only deploy\
-        \ keys\n# (ci-runner-macos, aemon-ci-runner) authenticate the clone over SSH.\nKEY=\"$HOME/.ssh/id_ed25519_ci-host\"\
-        \n[ -f \"$HOME/.ssh/id_ed25519_ci\" ] && KEY=\"$HOME/.ssh/id_ed25519_ci\"\nexport GIT_SSH_COMMAND=\"\
-        ssh -i $KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new\"\ngit clone --depth 1 --branch\
-        \ \"${GITHUB_REF_NAME}\" \\\n  \"ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git\"\
-        \ src\ncd src && git log --oneline -1\n"
+      uses: actions/checkout@v4
     - name: Build
       run: "set -euo pipefail\nif ! command -v cargo >/dev/null 2>&1; then\n  curl --proto '=https' --tlsv1.2\
         \ -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal\n  . \"$HOME/.cargo/env\"\nfi\nMACOSX_DEPLOYMENT_TARGET=11.0\
-        \ cargo build --release --locked\ntest -x target/release/aemon\ncodesign --force --sign - target/release/aemon\
-        \ </dev/null || true\ntarget/release/aemon --version\n"
+        \ cargo build --release --locked\ntest -x /Users/builder/aemon-ci-target/release/aemon\ncodesign\
+        \ --force --sign - /Users/builder/aemon-ci-target/release/aemon </dev/null || true\n/Users/builder/aemon-ci-target/release/aemon\
+        \ --version\n"
       env:
         CARGO_TARGET_DIR: /Users/builder/aemon-ci-target
     - name: Package and Upload
@@ -28,7 +24,7 @@ jobs:
 
         mkdir -p dist
 
-        tar -C target/release -czf dist/aemon-aarch64-apple-darwin.tar.gz aemon
+        tar -C /Users/builder/aemon-ci-target/release -czf dist/aemon-aarch64-apple-darwin.tar.gz aemon
 
         ls -la dist/
 
