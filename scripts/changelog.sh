@@ -6,22 +6,27 @@ set -uo pipefail
 tag="${1:?tag}"
 api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
 
-# The checkout is shallow/detached. Resolve the previous release tag from the
-# remote and deepen until that SHA is reachable.
-prev_line=$(git ls-remote origin 'refs/tags/v[0-9]*^{}' | sed 's|.*refs/tags/||; s|\^{}$||' \
-  | grep -E '^[a-f0-9]{40}\s+v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vw "$tag" | sort -k2 -V | tail -1)
-prev=$(printf '%s' "$prev_line" | awk '{print $2}')
-prev_sha=$(printf '%s' "$prev_line" | awk '{print $1}')
+# The checkout is shallow and detached (no local tags). Resolve the previous
+# release tag to a SHA via ls-remote, then deepen until that SHA is reachable.
+mapfile -t prev_lines < <(git ls-remote origin 'refs/tags/v*' \
+  | awk '{ sha=$1; sub("refs/tags/","",$2); if (sub(/\^\{\}$/,"",$2)) print sha, $2 }' \
+  | grep -E '^[a-f0-9]{40} v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vw "$tag" | sort -k2 -V)
 
-range="${tag}^{commit}"
-if [ -n "${prev_sha:-}" ]; then
-  for depth in 500 2000 10000; do
-    git merge-base --is-ancestor "$prev_sha" HEAD 2>/dev/null && break
-    timeout 120 git fetch --deepen=$depth origin >/dev/null 2>&1 || true
-  done
-  if git cat-file -e "$prev_sha" 2>/dev/null; then range="${prev_sha}..${tag}^{commit}"; fi
+prev=""; prev_sha=""
+if [ ${#prev_lines[@]} -gt 0 ]; then
+  last=${prev_lines[-1]}; prev=${last% *}; prev_sha=${last%% *}
 fi
 echo "prev=${prev:-none} sha=${prev_sha:-none}" >&2
+
+head_ref=$(git rev-parse HEAD)
+range="$head_ref"
+if [ -n "${prev_sha:-}" ]; then
+  for depth in 500 2000 10000; do
+    git cat-file -e "$prev_sha" 2>/dev/null && git merge-base --is-ancestor "$prev_sha" "$head_ref" 2>/dev/null && break
+    timeout 120 git fetch --deepen=$depth origin >/dev/null 2>&1 || true
+  done
+  if git cat-file -e "$prev_sha" 2>/dev/null; then range="${prev_sha}..${head_ref}"; fi
+fi
 
 body=$(git log --no-merges --format='%s' "$range" | python3 - "$tag" "${prev:-}" <<'PY'
 import sys, re
