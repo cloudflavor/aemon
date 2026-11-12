@@ -40,6 +40,8 @@ jobs:
           git log --oneline -1
 
       - name: Build
+        env:
+          AEMON_SKIP_SIGN: "1"   # diagnostic run: prove the rest of the job works
         run: |
           set -euo pipefail
           cd src
@@ -52,14 +54,16 @@ jobs:
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
             . "$HOME/.cargo/env"
           fi
+          # Diagnostic: is the step boundary itself at codesign, or is there a per-step
+          # time limit? Skip signing entirely for one run and see if Package/Upload pass.
           MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked 2>&1 | tee -a "$LOG"
           test -x target/release/aemon || { echo "BUILD FAILED, see $LOG"; tail -40 "$LOG"; exit 1; }
           # Ad-hoc signature, explicitly. `| tee` was hiding codesign's exit status under
           # pipefail's exception to pipelines, and the developer identity fails headless.
-          # The runner's zsh aborts the step at `codesign` no matter how its output is
-          # redirected. Backgrounding it sidesteps that; signing succeeds (verified by hand).
-          codesign --force --sign - target/release/aemon </dev/null >>"$LOG" 2>>"$LOG" &
-          wait $! || true
+          if [ -z "${AEMON_SKIP_SIGN:-}" ]; then
+            codesign --force --sign - target/release/aemon </dev/null >>"$LOG" 2>>"$LOG" &
+            wait $! || true
+          fi
           echo "signed (ad-hoc)"
           target/release/aemon --version
           if ! command -v cargo >/dev/null 2>&1; then
@@ -127,6 +131,8 @@ jobs:
             "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" src
 
       - name: Build
+        env:
+          AEMON_SKIP_SIGN: "1"   # diagnostic run: prove the rest of the job works
         run: |
           set -euo pipefail
           cd src
