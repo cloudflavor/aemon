@@ -1,5 +1,5 @@
 name: release
-"on":
+'on':
   push:
     tags:
     - v*
@@ -62,13 +62,14 @@ jobs:
         \nbody=\"Prebuilt binaries. The corpus is not distributed: sources/sources.json records every\
         \ source and licence.\"\nrel=$(curl -sk -X POST \"${api}/releases\" \\\n  -H \"Authorization:\
         \ token ${TOKEN}\" -H \"Content-Type: application/json\" \\\n  -d \"{\\\"tag_name\\\":\\\"${tag}\\\
-        \",\\\"name\\\":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\" || true)\n# assets are uploaded\
-        \ against the numeric release id, not the tag\nid=$(printf '%s' \"$rel\" | grep -o '\"id\":[0-9]*'\
-        \ | head -1 | cut -d: -f2)\nif [ -z \"$id\" ]; then\n  id=$(curl -sk \"${api}/releases/tags/${tag}\"\
-        \ -H \"Authorization: token ${TOKEN}\" \\\n       | grep -o '\"id\":[0-9]*' | head -1 | cut -d:\
-        \ -f2)\nfi\n[ -n \"$id\" ] || { echo \"could not resolve release id for ${tag}\"; exit 1; }\n\
-        echo \"release id ${id}\"\nfor f in ../aemon-*.tar.gz ../aemon-*.tar.gz.sha256; do\n  [ -f \"\
-        $f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename\
+        \",\\\"name\\\":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\necho \"release create response:\
+        \ $(printf '%s' \"$rel\" | head -c 300)\"\n# assets are uploaded against the numeric release id,\
+        \ not the tag\nid=$(printf '%s' \"$rel\" | grep -o '\"id\":[0-9]*' | head -1 | cut -d: -f2)\n\
+        if [ -z \"$id\" ]; then\n  id=$(curl -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token\
+        \ ${TOKEN}\" \\\n       | grep -o '\"id\":[0-9]*' | head -1 | cut -d: -f2)\nfi\n[ -n \"$id\" ]\
+        \ || { echo \"could not resolve release id for ${tag}\"; exit 1; }\necho \"release id ${id}\"\n\
+        for f in ../aemon-*.tar.gz ../aemon-*.tar.gz.sha256; do\n  [ -f \"$f\" ] || continue\n  echo \"\
+        uploading $(basename \"$f\")\"\n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename\
         \ \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\n\
         done\n"
   build-linux:
