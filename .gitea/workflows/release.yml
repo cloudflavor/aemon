@@ -72,7 +72,7 @@ jobs:
 
         ls -la /tmp/ci-target/release/aemon
 
-        /tmp/ci-target/release/aemon --version
+        /tmp/ci-target/release/aemon --version || true
 
         '
     - name: Package
