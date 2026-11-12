@@ -47,16 +47,17 @@ jobs:
         run: |
           set -euo pipefail
           cd src
-          # keep build output for post-mortem: the Forgejo UI shows nothing and the
-          # runner wipes the workdir on failure.
-          exec > >(tee -a "$GITHUB_WORKSPACE/build.log" 2>/dev/null || tee -a build.log) 2>&1
+          LOG=/tmp/aemon-ci-build.log
+          : > "$LOG"
+          echo "build output: $LOG"
           if ! command -v cargo >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
             . "$HOME/.cargo/env"
           fi
-          MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked
+          MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked 2>&1 | tee -a "$LOG"
+          test -x target/release/aemon || { echo "BUILD FAILED, see $LOG"; tail -40 "$LOG"; exit 1; }
           # unsigned binaries are killed on arm64 macOS
-          codesign --force --sign - target/release/aemon
+          codesign --force --sign - target/release/aemon 2>&1 | tee -a "$LOG" || { echo "CODESIGN FAILED"; tail -20 "$LOG"; exit 1; }
           target/release/aemon --version
 
       - name: Package
@@ -118,9 +119,9 @@ jobs:
         run: |
           set -euo pipefail
           cd src
-          # keep build output for post-mortem: the Forgejo UI shows nothing and the
-          # runner wipes the workdir on failure.
-          exec > >(tee -a "$GITHUB_WORKSPACE/build.log" 2>/dev/null || tee -a build.log) 2>&1
+          LOG=/tmp/aemon-ci-build.log
+          : > "$LOG"
+          echo "build output: $LOG"
           cargo build --release --locked
           target/release/aemon --version
 
