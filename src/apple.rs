@@ -3,17 +3,18 @@
 //! developer.apple.com is a JavaScript app, so nothing is scrapeable as HTML, but
 //! every page has a JSON twin:
 //!
-//!   https://developer.apple.com/tutorials/data/documentation/swiftui.json
+//!   <https://developer.apple.com/tutorials/data/documentation/swiftui.json>
 //!   .../data/documentation/swiftui/text.json
 //!
 //! Each document lists `references` to its children, so this walks the tree from a
 //! framework root, renders declarations + prose + code listings, and stores one page
-//! per document. Bounded by `--pages` because SwiftUI alone is several thousand.
+//! per document. Bounded by `--pages` because `SwiftUI` alone is several thousand.
 //!
 //!   aemon apple swiftui --pages 600 --jobs 8
 //!   aemon apple foundation
 
 use anyhow::{bail, Context, Result};
+use std::fmt::Write;
 use rusqlite::Connection;
 use serde_json::Value;
 use std::collections::{HashSet, VecDeque};
@@ -34,7 +35,7 @@ pub fn ingest(
 ) -> Result<Stats> {
     let root_url = format!("/documentation/{framework}");
     let root = fetch_json(&root_url)?;
-    let title = root["metadata"]["title"]
+    let _title = root["metadata"]["title"]
         .as_str()
         .unwrap_or(framework)
         .to_string();
@@ -70,7 +71,7 @@ pub fn ingest(
         if in_flight == 0 {
             break;
         }
-        match rx.recv_timeout(Duration::from_secs(60)) {
+        match rx.recv_timeout(Duration::from_mins(1)) {
             Ok((url, v)) => {
                 in_flight -= 1;
                 seen.insert(url.clone());
@@ -140,7 +141,7 @@ fn fetch_json(path: &str) -> Result<Value> {
     let client = reqwest::blocking::Client::builder()
         .user_agent("aemon/0.1")
         .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(60))
+        .timeout(Duration::from_mins(1))
         .build()?;
     let resp = client.get(&url).send().with_context(|| format!("GET {url}"))?;
     if !resp.status().is_success() {
@@ -170,8 +171,8 @@ fn render(doc: &Value, framework: &str) -> (String, String) {
         .unwrap_or_default();
 
     let mut body = String::new();
-    body.push_str(&format!("# {title}\n\n"));
-    body.push_str(&format!("{role} · {framework} · {platform}\n\n"));
+    let _ = write!(body, "# {title}\n\n");
+    let _ = write!(body, "{role} · {framework} · {platform}\n\n");
 
     let abstract_text = render_inline(&doc["abstract"]);
     if !abstract_text.trim().is_empty() {
@@ -189,7 +190,7 @@ fn render(doc: &Value, framework: &str) -> (String, String) {
     if let Some(topics) = doc["topicSections"].as_array() {
         for t in topics {
             let Some(t) = t["title"].as_str() else { continue };
-            body.push_str(&format!("## {t}\n\n"));
+            let _ = write!(body, "## {t}\n\n");
             if let Some(ids) = t_ids(topics, t) {
                 let refs = doc["references"].as_object();
                 for id in ids {
@@ -201,9 +202,9 @@ fn render(doc: &Value, framework: &str) -> (String, String) {
                             continue;
                         }
                         if abs.trim().is_empty() {
-                            body.push_str(&format!("- `{name}`\n"));
+                            writeln!(body, "- `{name}`").ok();
                         } else {
-                            body.push_str(&format!("- `{name}` — {}\n", text::one_line(&abs)));
+                            writeln!(body, "- `{name}` — {}", text::one_line(&abs)).ok();
                         }
                     }
                 }
@@ -233,7 +234,7 @@ fn render_section(section: &Value, doc: &Value, body: &mut String) {
                             .collect::<Vec<_>>()
                             .join("");
                         if !code.trim().is_empty() {
-                            body.push_str(&format!("```swift\n{}\n```\n\n", code.trim_end()));
+                            let _ = write!(body, "```swift\n{}\n```\n\n", code.trim_end());
                         }
                     }
                 }
@@ -249,6 +250,8 @@ fn render_section(section: &Value, doc: &Value, body: &mut String) {
     }
 }
 
+// `doc` threads the symbol table through nested blocks (lists inside paragraphs).
+#[allow(clippy::only_used_in_recursion)]
 fn render_block(block: &Value, doc: &Value, body: &mut String) {
     match block["type"].as_str().unwrap_or("") {
         "paragraph" => {
@@ -262,7 +265,7 @@ fn render_block(block: &Value, doc: &Value, body: &mut String) {
             let level = block["level"].as_u64().unwrap_or(2).clamp(2, 4);
             let t = block["text"].as_str().unwrap_or("");
             if !t.trim().is_empty() {
-                body.push_str(&format!("{} {}\n\n", "#".repeat(level as usize), t));
+                let _ = write!(body, "{} {}\n\n", "#".repeat(level as usize), t);
             }
         }
         "codeListing" => {
@@ -272,7 +275,7 @@ fn render_block(block: &Value, doc: &Value, body: &mut String) {
                     .filter_map(|l| l.as_str())
                     .collect::<Vec<_>>()
                     .join("\n");
-                body.push_str(&format!("```swift\n{code}\n```\n\n"));
+                let _ = write!(body, "```swift\n{code}\n```\n\n");
             }
         }
         "unorderedList" | "orderedList" => {
@@ -288,23 +291,13 @@ fn render_block(block: &Value, doc: &Value, body: &mut String) {
                         } else {
                             "-".to_string()
                         };
-                        body.push_str(&format!(
-                            "{bullet} {}\n",
-                            text::one_line(inner.trim())
-                        ));
+                        writeln!(body, "{bullet} {}", text::one_line(inner.trim())).ok();
                     }
                 }
                 body.push('\n');
             }
         }
-        "aside" => {
-            if let Some(content) = block["content"].as_array() {
-                for b in content {
-                    render_block(b, doc, body);
-                }
-            }
-        }
-        "row" | "columns" => {
+        "aside" | "row" | "columns" => {
             if let Some(content) = block["content"].as_array() {
                 for b in content {
                     render_block(b, doc, body);

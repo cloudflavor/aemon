@@ -12,7 +12,7 @@
 //!  4. **Incremental.** `ETag`/`If-Modified-Since` and a content hash mean an unchanged
 //!     page costs one 304 and no writes; only changed pages are re-chunked.
 //!
-//!   aemon crawl add hono https://hono.dev --include /docs --max-pages 300
+//!   aemon crawl add hono <https://hono.dev> --include /docs --max-pages 300
 //!   aemon crawl run --due-hours 24
 //!   aemon crawl status
 //!
@@ -21,7 +21,6 @@
 
 use anyhow::{bail, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension};
-use serde_json::Value;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -47,7 +46,7 @@ pub struct Source {
 pub struct RunOpts {
     pub source: Option<String>,
     pub max_pages: Option<usize>,
-    /// only sources whose last_run is older than this many hours
+    /// only sources whose `last_run` is older than this many hours
     pub due_hours: Option<u64>,
     /// 0 = process every due source in one pass
     pub limit_sources: usize,
@@ -105,7 +104,10 @@ pub fn sources(conn: &Connection) -> Result<Vec<Source>> {
     Ok(out)
 }
 
-pub fn status(conn: &Connection) -> Result<Vec<(String, String, Option<String>, i64, i64, i64)>> {
+/// One crawl_sources row: name, base_url, last_run, discovered, fetched, changed.
+pub type SourceStatus = (String, String, Option<String>, i64, i64, i64);
+
+pub fn status(conn: &Connection) -> Result<Vec<SourceStatus>> {
     let mut stmt = conn.prepare(
         "select name, base_url, last_run, pages_discovered, pages_fetched, pages_changed
            from crawl_sources order by name",
@@ -132,7 +134,7 @@ pub fn run(conn: &mut Connection, opts: &RunOpts) -> Result<RunStats> {
     }
     let mut selected: Vec<Source> = all
         .into_iter()
-        .filter(|s| opts.source.as_deref().map(|n| n == s.name).unwrap_or(true))
+        .filter(|s| opts.source.as_deref().is_none_or(|n| n == s.name))
         .collect();
 
     if let Some(hours) = opts.due_hours {
@@ -149,8 +151,8 @@ pub fn run(conn: &mut Connection, opts: &RunOpts) -> Result<RunStats> {
             match last {
                 None => true,
                 Some(ts) => {
-                    let age_ok = chrono_like_age_hours(&ts).map(|a| a >= hours as f64).unwrap_or(true);
-                    age_ok
+                    
+                    chrono_like_age_hours(&ts).is_none_or(|a| a >= hours as f64)
                 }
             }
         });
@@ -197,7 +199,7 @@ fn crawl_source(conn: &mut Connection, src: &Source, max_pages: usize) -> Result
     let client = reqwest::blocking::Client::builder()
         .user_agent(USER_AGENT)
         .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(60))
+        .timeout(Duration::from_mins(1))
         .build()?;
 
     let rules = robots_for(&client, &src.base_url);
@@ -212,7 +214,7 @@ fn crawl_source(conn: &mut Connection, src: &Source, max_pages: usize) -> Result
     let seen_urls: HashSet<String> = {
         let mut stmt = conn.prepare("select url from crawl_pages where source = ?1")?;
         let rows = stmt.query_map(params![src.name], |r| r.get::<_, String>(0))?;
-        rows.filter_map(|r| r.ok()).collect()
+        rows.filter_map(std::result::Result::ok).collect()
     };
     urls.sort_by_key(|u| {
         let unseen = !seen_urls.contains(u);
@@ -381,7 +383,7 @@ fn discover(client: &reqwest::blocking::Client, src: &Source) -> Result<Vec<Stri
         if let Ok(body) = get_text(client, base) {
             let mut frontier = extract_links(&body, base);
             let mut seen: HashSet<String> = frontier.iter().cloned().collect();
-            urls.extend(frontier.drain(..));
+            urls.append(&mut frontier);
             for page in urls.clone().into_iter().take(40) {
                 if let Ok(html) = get_text(client, &page) {
                     for link in extract_links(&html, base) {
@@ -491,7 +493,7 @@ fn get_text(client: &reqwest::blocking::Client, url: &str) -> Result<String> {
 /// points at a different host than the one given on the command line
 /// (`docs.pydantic.dev/sitemap.xml` lists `pydantic.dev/docs/...`).
 fn path_of(url: &str) -> &str {
-    let after_scheme = url.splitn(2, "://").nth(1).unwrap_or(url);
+    let after_scheme = url.split_once("://").map_or(url, |x| x.1);
     match after_scheme.find('/') {
         Some(i) => &after_scheme[i..],
         None => "/",
@@ -532,7 +534,7 @@ impl Robots {
             if path.starts_with(prefix.as_str()) {
                 let len = prefix.len();
                 match best {
-                    Some((best_len, best_allow)) if len < best_len => {}
+                    Some((best_len, _best_allow)) if len < best_len => {}
                     Some((best_len, best_allow)) if len == best_len => {
                         if *allow && !best_allow {
                             best = Some((len, true));
@@ -542,7 +544,7 @@ impl Robots {
                 }
             }
         }
-        best.map(|(_, allow)| allow).unwrap_or(true)
+        best.is_none_or(|(_, allow)| allow)
     }
 }
 
@@ -615,13 +617,13 @@ fn robots_for(client: &reqwest::blocking::Client, base: &str) -> Robots {
 fn fnv(s: &str) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in s.bytes() {
-        h ^= b as u64;
+        h ^= u64::from(b);
         h = h.wrapping_mul(0x1000_0000_01b3);
     }
     format!("{h:016x}")
 }
 
-/// Age of an SQLite `datetime('now')` timestamp in hours.
+/// Age of an `SQLite` `datetime('now')` timestamp in hours.
 fn chrono_like_age_hours(ts: &str) -> Option<f64> {
     // "YYYY-MM-DD HH:MM:SS" in UTC
     let (date, time) = ts.split_once(' ')?;

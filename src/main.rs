@@ -1,9 +1,24 @@
-//! aemon — extract developer documentation into a local SQLite database and
+#![deny(clippy::all)]
+#![warn(clippy::pedantic)]
+// Pedantic lints that do not fit this CLI's shape; each is a judgement call,
+// documented here rather than sprinkled through the code.
+#![allow(
+    clippy::cast_precision_loss,      // display/statistics math: f64 is the point
+    clippy::cast_possible_wrap,       // SQLite integers are i64 by contract
+    clippy::cast_possible_truncation, // rowids and counts fit u32 in practice
+    clippy::cast_sign_loss,           // lengths validated before casting
+    clippy::too_many_lines,           // CLI subcommand bodies are long by nature
+    clippy::too_many_arguments,       // several store writers take many columns
+    clippy::module_name_repetitions,
+    clippy::doc_markdown,             // crate names in prose need backticks
+    clippy::items_after_statements,   // local helpers after use read better here
+)]
+//! aemon — extract developer documentation into a local `SQLite` database and
 //! serve it back with cheap ranked retrieval, optionally model-reranked.
 //!
 //!   aemon devdocs add --all                     # 842 versioned corpora
 //!   aemon resolve "connection pool exhausted"   # which library is this about?
-//!   aemon search "select_related" -l django     # BM25 + kind/title re-score
+//!   aemon search "`select_related`" -l django     # BM25 + kind/title re-score
 //!   aemon search "why is my build slow" --rerank # listwise rerank (local/cloud model)
 //!   aemon enrich -d django~6.1 --limit 200      # LLM summaries, indexed in FTS
 //!   aemon audit                                 # is the corpus good for an LLM?
@@ -27,6 +42,7 @@ mod text;
 use anyhow::{bail, Result};
 use clap::{Parser, Subcommand};
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
@@ -42,7 +58,7 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Cmd {
-    /// DevDocs packages (842 versioned docsets, https://devdocs.io)
+    /// `DevDocs` packages (842 versioned docsets, <https://devdocs.io>)
     Devdocs {
         #[command(subcommand)]
         cmd: DevdocsCmd,
@@ -57,7 +73,7 @@ enum Cmd {
         /// Use a local .tgz docset archive
         #[arg(long, conflicts_with = "feed")]
         tgz: Option<PathBuf>,
-        /// Exact kapeli feed name (https://kapeli.com/feeds/<feed>.tgz)
+        /// Exact kapeli feed name (<https://kapeli.com/feeds>/<feed>.tgz)
         #[arg(long)]
         feed: Option<String>,
         /// Re-download / re-extract
@@ -128,7 +144,7 @@ enum Cmd {
     Apple {
         /// Framework, e.g. swiftui, uikit, foundation
         framework: String,
-        /// Page budget (SwiftUI alone has several thousand)
+        /// Page budget (`SwiftUI` alone has several thousand)
         #[arg(long, default_value_t = 600)]
         pages: usize,
         #[arg(long, default_value_t = 8)]
@@ -144,7 +160,7 @@ enum Cmd {
         #[arg(long, default_value_t = 1400)]
         chunk: usize,
     },
-    /// A package README from npm (unpkg) or PyPI
+    /// A package README from npm (unpkg) or `PyPI`
     Pkg {
         /// Package name, e.g. prisma, mongodb, pydantic
         name: String,
@@ -315,7 +331,7 @@ enum CrawlCmd {
     Add {
         /// Corpus name, e.g. hono
         name: String,
-        /// Base URL, e.g. https://hono.dev
+        /// Base URL, e.g. <https://hono.dev>
         base_url: String,
         /// Explicit sitemap (default: <base>/sitemap.xml)
         #[arg(long)]
@@ -464,8 +480,8 @@ fn main() -> Result<()> {
                 println!("no [models.*] configured in {}", model::describe_config());
             } else {
                 println!(
-                    "{:<12} {:<8} {:<26} {:<30} {:<9} {:<9} {}",
-                    "NAME", "PROVIDER", "MODEL", "BASE", "KEY", "REACHABLE", "ROLES"
+                    "{:<12} {:<8} {:<26} {:<30} {:<9} {:<9} ROLES",
+                    "NAME", "PROVIDER", "MODEL", "BASE", "KEY", "REACHABLE"
                 );
                 for r in rows {
                     println!(
@@ -488,9 +504,7 @@ fn main() -> Result<()> {
             println!("db            {}", db_path.display());
             println!(
                 "db size       {}",
-                std::fs::metadata(&db_path)
-                    .map(|m| format!("{:.1} GB", m.len() as f64 / 1e9))
-                    .unwrap_or_else(|_| "missing".into())
+                std::fs::metadata(&db_path).map_or_else(|_| "missing".into(), |m| format!("{:.1} GB", m.len() as f64 / 1e9))
             );
             println!("corpora       {}", store::list_docs(&conn)?.len());
             println!("model config  {}", model::describe_config());
@@ -655,7 +669,7 @@ fn main() -> Result<()> {
             )?;
             println!(
                 "{}: {} files, {} chunks{}",
-                stats.pages + 0,
+                stats.pages,
                 stats.pages,
                 stats.entries,
                 if stats.skipped > 0 {
@@ -847,7 +861,7 @@ fn main() -> Result<()> {
             );
             if let Some(release) = store::doc_release(&conn, &e.doc)? {
                 let year = store::doc_year(&conn, &e.doc)?;
-                let stale = year.map(|y| y >= 2024).unwrap_or(true);
+                let stale = year.is_none_or(|y| y >= 2024);
                 println!(
                     "release {}{}",
                     release,
@@ -964,6 +978,9 @@ fn normalise_doc_library(
     }
 }
 
+// CLI surface: each bool maps to one user-facing flag; collapsing them would
+// obscure the arg parsing.
+#[allow(clippy::struct_excessive_bools)]
 struct SearchArgs {
     /// pin to one version of the library, e.g. "0.7.6"
     version: Option<String>,
@@ -987,23 +1004,20 @@ fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::
     if a.auto || a.rerank.is_some() {
         // an explicit --rerank <spec> pins both steps; otherwise each step takes its
         // configured role, so the decider can be local while the reranker is remote
-        match a.rerank.as_deref() {
-            Some(spec) => match model::Provider::resolve(spec) {
-                Ok(p) => {
-                    provider = Some(p.clone());
-                    rerank_provider = Some(p);
-                }
-                Err(e) => eprintln!("no model provider ({e:#}); lexical only"),
-            },
-            None => {
-                match model::Provider::for_role("decider") {
-                    Ok(p) => provider = Some(p),
-                    Err(e) => eprintln!("decider unavailable ({e:#}); using the heuristic plan"),
-                }
-                match model::Provider::for_role("rerank") {
-                    Ok(p) => rerank_provider = Some(p),
-                    Err(e) => eprintln!("rerank model unavailable ({e:#}); keeping lexical order"),
-                }
+        if let Some(spec) = a.rerank.as_deref() { match model::Provider::resolve(spec) {
+            Ok(p) => {
+                provider = Some(p.clone());
+                rerank_provider = Some(p);
+            }
+            Err(e) => eprintln!("no model provider ({e:#}); lexical only"),
+        } } else {
+            match model::Provider::for_role("decider") {
+                Ok(p) => provider = Some(p),
+                Err(e) => eprintln!("decider unavailable ({e:#}); using the heuristic plan"),
+            }
+            match model::Provider::for_role("rerank") {
+                Ok(p) => rerank_provider = Some(p),
+                Err(e) => eprintln!("rerank model unavailable ({e:#}); keeping lexical order"),
             }
         }
     }
@@ -1080,10 +1094,10 @@ fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::
         // preference so a wrong guess cannot hide the right answer
         prefer = stack.iter().take(3).cloned().collect();
     }
-    let intent = plan.as_ref().map(|p| p.intent.as_str()).unwrap_or("");
+    let intent = plan.as_ref().map_or("", |p| p.intent.as_str());
     let want_all_versions = a.all_versions || intent == "version";
     let want_symbols = a.symbols
-        || plan.as_ref().map(|p| p.symbols).unwrap_or(false)
+        || plan.as_ref().is_some_and(|p| p.symbols)
         || matches!(intent, "config" | "error" | "symbol");
     let opts = store::SearchOpts {
         doc: a.doc.as_deref(),
@@ -1093,8 +1107,7 @@ fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::
         limit: a.limit,
         candidates: plan
             .as_ref()
-            .map(|p| p.candidates())
-            .unwrap_or(a.candidates)
+            .map_or(a.candidates, decide::Plan::candidates)
             .max(a.limit),
         all_versions: want_all_versions,
         symbols: Some(want_symbols),
@@ -1102,7 +1115,7 @@ fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::
         all_pages: false,
     };
 
-    let want_pool = plan.as_ref().map(|p| p.expand || p.rerank).unwrap_or(false)
+    let want_pool = plan.as_ref().is_some_and(|p| p.expand || p.rerank)
         || a.rerank.is_some();
     let mut hits = if want_pool {
         store::candidates(conn, query, &opts)?
@@ -1110,7 +1123,7 @@ fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::
         store::search(conn, query, &opts)?
     };
 
-    let expand = plan.as_ref().map(|p| p.expand).unwrap_or(a.rerank.is_some());
+    let expand = plan.as_ref().map_or(a.rerank.is_some(), |p| p.expand);
     if expand {
         if let Some(p) = &provider {
             let mut variants: Vec<String> = plan
@@ -1136,7 +1149,7 @@ fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::
         }
     }
 
-    let do_rerank = plan.as_ref().map(|p| p.rerank).unwrap_or(a.rerank.is_some());
+    let do_rerank = plan.as_ref().map_or(a.rerank.is_some(), |p| p.rerank);
     if do_rerank {
         if let Some(p) = &rerank_provider {
             let pool = hits.len();
@@ -1255,14 +1268,15 @@ fn rerank_hits(
             Some(sum) => format!("{}\n{}", text::clean_noise(sum), excerpt),
             None => excerpt,
         };
-        prompt.push_str(&format!(
+        write!(
+            prompt,
             "[{}] ({} · {}) {}\n{}\n\n",
             i + 1,
             h.doc,
             h.kind,
             text::one_line(&h.title),
             truncate(&excerpt, 520)
-        ));
+        ).ok();
     }
     let system = "You rank documentation excerpts for a developer's question. Prefer pages that \
                    define or explain exactly what was asked over error messages, changelogs, \
@@ -1355,7 +1369,7 @@ fn merge_pools(
     opts: &store::SearchOpts<'_>,
 ) -> Result<Vec<store::Hit>> {
     let mut merged: HashMap<i64, store::Hit> = HashMap::new();
-    let mut add = |hits: Vec<store::Hit>, weight: f64, merged: &mut HashMap<i64, store::Hit>| {
+    let add = |hits: Vec<store::Hit>, weight: f64, merged: &mut HashMap<i64, store::Hit>| {
         for mut h in hits {
             h.relevance *= weight;
             merged
@@ -1589,14 +1603,14 @@ fn prune_cmd(
     let started = std::time::Instant::now();
     let mut removed = 0usize;
     let mut seen = 0usize;
-    let per = (batch.len() + jobs.max(1) - 1) / jobs.max(1);
+    let per = batch.len().div_ceil(jobs.max(1));
     let mut labels: Vec<(i64, decide::ChunkClass)> = Vec::new();
     for group in batch.chunks(per.max(1)) {
         let provider = provider.clone();
         let group = group.to_vec();
         std::thread::scope(|scope| {
             let mut handles = Vec::new();
-            for g in group.chunks((group.len() + jobs.max(1) - 1) / jobs.max(1)) {
+            for g in group.chunks(group.len().div_ceil(jobs.max(1))) {
                 let provider = provider.clone();
                 let g = g.to_vec();
                 handles.push(scope.spawn(move || {

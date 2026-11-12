@@ -123,7 +123,7 @@ pub fn plan(
     let mut plan: Plan = serde_json::from_str(reply.trim()).unwrap_or_else(|_| {
         // tolerate fences / leading prose
         let start = reply.find('{').unwrap_or(0);
-        let end = reply.rfind('}').map(|i| i + 1).unwrap_or(reply.len());
+        let end = reply.rfind('}').map_or(reply.len(), |i| i + 1);
         serde_json::from_str(&reply[start..end]).unwrap_or_else(|_| heuristic(query))
     });
     if plan.intent.is_empty() {

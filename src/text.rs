@@ -18,24 +18,20 @@ pub fn strip_tables(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
     let mut i = 0usize;
     while i < html.len() {
-        match lower[i..].find("<table") {
-            Some(rel) => {
-                let start = i + rel;
-                out.push_str(&html[i..start]);
-                match lower[start..].find("</table>") {
-                    Some(end) => i = start + end + "</table>".len(),
-                    // No closing tag: keep the text. Dropping the remainder is how an
-                    // 89 KB page (numpy "Broadcasting") was reduced to two chunks.
-                    None => {
-                        out.push_str(&html[start..]);
-                        break;
-                    }
-                }
-            }
-            None => {
-                out.push_str(&html[i..]);
+        if let Some(rel) = lower[i..].find("<table") {
+            let start = i + rel;
+            out.push_str(&html[i..start]);
+            if let Some(end) = lower[start..].find("</table>") {
+                i = start + end + "</table>".len();
+            } else {
+                // No closing tag: keep the text. Dropping the remainder is how an
+                // 89 KB page (numpy "Broadcasting") was reduced to two chunks.
+                out.push_str(&html[start..]);
                 break;
             }
+        } else {
+            out.push_str(&html[i..]);
+            break;
         }
     }
     out
@@ -151,7 +147,7 @@ pub fn clean_noise(text: &str) -> String {
 /// `[34]: https://example.com` — the definition half of a reference link.
 fn is_ref_definition(line: &str) -> bool {
     let Some(rest) = line.strip_prefix('[') else { return false };
-    let digits = rest.chars().take_while(|c| c.is_ascii_digit()).count();
+    let digits = rest.chars().take_while(char::is_ascii_digit).count();
     digits > 0 && rest[digits..].starts_with("]:")
 }
 
@@ -238,7 +234,7 @@ pub fn chunk(text: &str, target: usize, fallback: &str) -> Vec<Chunk> {
                     .filter_map(|m| rest.find(m).map(|i| (i, *m)))
                     .min_by_key(|(i, _)| *i);
                 let Some((idx, marker)) = next else {
-                    push_text(&mut buf, &rest, in_code);
+                    push_text(&mut buf, rest, in_code);
                     break;
                 };
                 push_text(&mut buf, &rest[..idx], in_code);
@@ -298,9 +294,9 @@ pub fn chunk(text: &str, target: usize, fallback: &str) -> Vec<Chunk> {
             buf.push_str("```\n");
             in_code = false;
             flush!();
-        } else if !in_code && buf.chars().count() >= target {
-            flush!();
-        } else if buf.chars().count() >= HARD_CAP {
+        } else if (!in_code && buf.chars().count() >= target)
+            || buf.chars().count() >= HARD_CAP
+        {
             flush!();
         }
     }
@@ -417,9 +413,9 @@ mod fence_tests {
 
     #[test]
     fn wraps_pre_blocks_in_fences_and_keeps_code_whole() {
-        let html = r#"<h2>Snippet</h2><p>Write:</p><pre><code>let x = 1;
+        let html = r"<h2>Snippet</h2><p>Write:</p><pre><code>let x = 1;
 let y = 2;
-</code></pre><p>Done.</p>"#;
+</code></pre><p>Done.</p>";
         let marked = mark_headings(html);
         assert!(marked.contains(CODE_START), "{marked}");
         assert!(marked.contains(CODE_END), "{marked}");

@@ -1,7 +1,7 @@
 //! Schema migrations.
 //!
 //! The SQL lives in `migrations/NNNN_name.sql`, one file per version, applied in
-//! order and recorded in SQLite's `user_version` pragma. Adding a column means
+//! order and recorded in `SQLite`'s `user_version` pragma. Adding a column means
 //! adding a file, never editing shipped SQL.
 
 use anyhow::{Context, Result};
@@ -70,6 +70,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+#[allow(dead_code)] // exposed for tooling and tests
 pub fn latest() -> i64 {
-    MIGRATIONS.last().map(|m| m.0).unwrap_or(0)
+    MIGRATIONS.last().map_or(0, |m| m.0)
 }

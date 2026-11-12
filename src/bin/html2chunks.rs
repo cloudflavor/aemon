@@ -1,6 +1,8 @@
 //! Dev tool: `cargo run --bin html2chunks -- page.html` prints how a page is chunked.
 use std::io::Read;
 
+// The shared text module has more surface than this dev tool uses.
+#[allow(dead_code)]
 #[path = "../text.rs"]
 mod text;
 

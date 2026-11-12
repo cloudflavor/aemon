@@ -1,6 +1,6 @@
 //! Git repository source: documentation that only exists as files in a repo.
 //!
-//! This is how the gaps get filled. DevDocs carries no serde attribute reference
+//! This is how the gaps get filled. `DevDocs` carries no serde attribute reference
 //! (the pages live in `serde-rs/serde-rs.github.io`) and its Docker docset is from
 //! 2021 while Docker's real manual is markdown in `docker/docs`.
 //!
@@ -9,7 +9,7 @@
 //!
 //! A shallow clone is cached under ~/.cache/aemon/repos and re-used; `--refresh`
 //! pulls again. Markdown and HTML are both accepted: markdown is chunked by its own
-//! headings, HTML goes through the same extractor as DevDocs pages.
+//! headings, HTML goes through the same extractor as `DevDocs` pages.
 
 use anyhow::{bail, Context, Result};
 use rusqlite::Connection;
@@ -54,11 +54,11 @@ pub fn ingest(conn: &mut Connection, opts: &Options) -> Result<Stats> {
     };
 
     let corpus = opts.name.clone().unwrap_or_else(|| {
-        format!("{}", opts.repo.replace('/', "-"))
+        opts.repo.replace('/', "-").clone()
     });
 
     let mut files = Vec::new();
-    collect(&root, &mut files)?;
+    collect(&root, &mut files);
     // Generated HTML next to its markdown source would be indexed twice (serde's
     // site has both `_src/attr-x.md` and `attr-x.html`). Keep the markdown.
     let md_stems: std::collections::HashSet<String> = files
@@ -106,12 +106,9 @@ pub fn ingest(conn: &mut Connection, opts: &Options) -> Result<Stats> {
             .unwrap_or(file)
             .to_string_lossy()
             .replace('\\', "/");
-        let raw = match fs::read_to_string(file) {
-            Ok(s) => s,
-            Err(_) => {
-                stats.skipped += 1;
-                continue;
-            }
+        let Ok(raw) = fs::read_to_string(file) else {
+            stats.skipped += 1;
+            continue;
         };
         if raw.len() > 2 * 1024 * 1024 {
             stats.skipped += 1;
@@ -205,7 +202,7 @@ fn clone_repo(
     Ok(dir)
 }
 
-fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
         let Ok(entries) = fs::read_dir(&d) else { continue };
@@ -224,7 +221,7 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
             }
         }
     }
-    Ok(())
+    
 }
 
 /// Markdown -> chunks, using the file's own headings as section boundaries.
@@ -244,17 +241,17 @@ pub fn ingest_markdown_as(
     conn: &Connection,
     doc_id: i64,
     rel: &str,
-    _corpus: &str,
+    corpus: &str,
     raw: &str,
     chunk: usize,
     kind: &str,
 ) -> Result<Option<(i64, usize)>> {
-    let body = strip_front_matter(raw, _corpus);
+    let body = strip_front_matter(raw, corpus);
     let marked = markdown_headings(&body);
     let title = first_markdown_heading(&body).unwrap_or_else(|| name_of(rel));
     let chunks = text::chunk(&text::clean_noise(&marked), chunk, &title);
     let mut kept: Vec<&text::Chunk> = Vec::new();
-    let mut seen: std::collections::HashSet<&str> = Default::default();
+    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::default();
     for c in &chunks {
         if c.body.chars().count() >= 80 && seen.insert(c.body.as_str()) {
             kept.push(c);
@@ -280,7 +277,7 @@ pub fn ingest_markdown_as(
 }
 
 /// YAML front matter and MDX/import noise would otherwise become the first chunk.
-fn strip_front_matter<'a>(raw: &'a str, corpus: &str) -> String {
+fn strip_front_matter(raw: &str, corpus: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut lines = raw.lines().peekable();
     if let Some(first) = lines.peek() {
@@ -340,7 +337,7 @@ fn markdown_headings(body: &str) -> String {
 
 fn first_markdown_heading(body: &str) -> Option<String> {
     body.lines()
-        .map(|l| l.trim_start())
+        .map(str::trim_start)
         .find(|l| l.starts_with("# "))
         .map(|l| text::clean_title(l[2..].trim()))
         .filter(|s| !s.is_empty())
@@ -358,16 +355,14 @@ fn first_html_heading(html: &str) -> Option<String> {
 
 fn is_markdown(p: &Path) -> bool {
     matches!(
-        p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(),
-        Some("md") | Some("mdx") | Some("markdown")
+        p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref(),
+        Some("md" | "mdx" | "markdown")
     )
 }
 
 fn name_of(rel: &str) -> String {
     Path::new(rel)
-        .file_stem()
-        .map(|s| s.to_string_lossy().replace(['-', '_'], " "))
-        .unwrap_or_else(|| rel.to_string())
+        .file_stem().map_or_else(|| rel.to_string(), |s| s.to_string_lossy().replace(['-', '_'], " "))
 }
 
 #[cfg(test)]
@@ -379,7 +374,7 @@ mod tests {
         let md = "# Title\n\ntext\n\n```sh\n# not a heading\n```\n\n## Section\n\nmore\n";
         let out = markdown_headings(md);
         assert!(out.contains(&format!("{}Title", text::MARK)), "{out}");
-        assert!(out.contains("## Section") == false);
+        assert!(!out.contains("## Section"));
         assert!(out.contains("# not a heading"), "{out}");
         assert!(out.contains(&format!("{}Section", text::MARK)), "{out}");
     }

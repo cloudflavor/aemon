@@ -1,12 +1,12 @@
-//! DevDocs source.
+//! `DevDocs` source.
 //!
-//! DevDocs publishes its prebuilt docsets, which are the cleanest documentation
+//! `DevDocs` publishes its prebuilt docsets, which are the cleanest documentation
 //! format available offline:
 //!
-//!   catalog   https://devdocs.io/docs.json                 (844 docsets, versioned)
-//!   package   https://downloads.devdocs.io/<slug>.tar.gz   (flat dir, ~4 MB avg)
+//!   catalog   <https://devdocs.io/docs.json>                 (844 docsets, versioned)
+//!   package   <https://downloads.devdocs.io>/<slug>.tar.gz   (flat dir, ~4 MB avg)
 //!
-//!   ./meta.json    { name, slug, release, links, mtime, db_size }
+//!   ./meta.json    { name, slug, release, links, mtime, `db_size` }
 //!   ./index.json   { entries: [{ name, path: "page#anchor", type }], types: [] }
 //!   ./db.json      { "page-slug": "<full html of that page>", … }
 //!   ./**.html      the same pages again (unused — db.json already has the bodies)
@@ -118,6 +118,7 @@ pub fn fetch_package(slug: &str, refresh: bool) -> Result<PathBuf> {
 }
 
 struct Members {
+    #[allow(dead_code)] // part of the parsed members.json shape
     meta: Option<String>,
     index: String,
     db: String,
@@ -226,10 +227,8 @@ pub fn ingest(
 
     for (page, html) in pages {
         let meta = page_meta.get(page);
-        let title = meta
-            .map(|(n, _)| n.clone())
-            .unwrap_or_else(|| page.clone());
-        let kind = meta.map(|(_, k)| k.clone()).unwrap_or_else(|| "page".to_string());
+        let title = meta.map_or_else(|| page.clone(), |(n, _)| n.clone());
+        let kind = meta.map_or_else(|| "page".to_string(), |(_, k)| k.clone());
         match ingest::ingest_page(&tx, doc_id, page, &title, &kind, html, chunk)? {
             Some((page_id, n)) => {
                 page_ids.insert(page.clone(), page_id);
@@ -272,19 +271,19 @@ fn http_get(url: &str) -> Result<Vec<u8>> {
     let client = reqwest::blocking::Client::builder()
         .user_agent("aemon/0.1")
         .connect_timeout(std::time::Duration::from_secs(20))
-        .timeout(std::time::Duration::from_secs(180))
+        .timeout(std::time::Duration::from_mins(3))
         .build()?;
     let mut last_err = None;
     for attempt in 1..=4u64 {
         match client.get(url).send() {
             Ok(resp) => {
-                if !resp.status().is_success() {
-                    last_err = Some(format!("HTTP {}", resp.status()));
-                } else {
+                if resp.status().is_success() {
                     match resp.bytes() {
                         Ok(b) => return Ok(b.to_vec()),
                         Err(e) => last_err = Some(format!("{e}")),
                     }
+                } else {
+                    last_err = Some(format!("HTTP {}", resp.status()));
                 }
             }
             Err(e) => last_err = Some(format!("{e}")),
@@ -334,7 +333,7 @@ mod tests {
             slug: "bash".into(),
             name: "Bash".into(),
             type_: "bash".into(),
-            version: "".into(),
+            version: String::new(),
             release: "5.3".into(),
             db_size: 0,
             links: serde_json::Value::Null,

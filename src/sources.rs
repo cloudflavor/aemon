@@ -11,6 +11,7 @@
 //!   aemon sources --license-policy redistributable   # only what may be re-published
 
 use anyhow::Result;
+use std::fmt::Write;
 use rusqlite::Connection;
 
 use crate::crawl;
@@ -33,9 +34,9 @@ fn license_rank(l: &str) -> u8 {
     match l.to_ascii_lowercase().as_str() {
         "mit" | "bsd" | "apache-2.0" | "cc-by" | "cc-by-4.0" | "cc-by-sa" | "cc-by-sa-4.0"
         | "isc" | "unlicense" | "vim" | "postgresql" | "psf" => 0,
-        "gpl" | "gfdl" | "agpl-3.0" | "mpl-2.0" | "noassertion" => 1,
         "proprietary" | "cc-by-nc-sa" => 2,
-        _ => 1, // unknown: treat as "check before publishing"
+        // everything else (incl. copyleft/unknown): "check before publishing"
+        _ => 1,
     }
 }
 
@@ -81,10 +82,10 @@ pub fn collect(conn: &Connection) -> Result<Vec<Recipe>> {
                 let mut cmd = format!("aemon repo {repo}");
                 if let Some(p) = &path {
                     if !p.is_empty() && p != "." {
-                        cmd.push_str(&format!(" --path {p}"));
+                        let _ = write!(cmd, " --path {p}");
                     }
                 }
-                cmd.push_str(&format!(" --name {name}"));
+                let _ = write!(cmd, " --name {name}");
                 cmd
             }
             "llms" | "llms-index" => format!("aemon llms {source} --name {name}"),
@@ -151,20 +152,21 @@ pub fn to_text(recipes: &[Recipe]) -> String {
     let mut last_kind = String::new();
     for r in recipes {
         if r.kind != last_kind {
-            out.push_str(&format!("\n## {}\n", r.kind));
-            last_kind = r.kind.clone();
+            let _ = write!(out, "\n## {}\n", r.kind);
+            last_kind.clone_from(&r.kind);
         }
         let lic = match license_rank(r.license.as_deref().unwrap_or("")) {
             0 => "free",
             2 => "avoid",
             _ => "check",
         };
-        out.push_str(&format!(
-            "{:<96} # {:<5} {}\n",
+        writeln!(
+            out,
+            "{:<96} # {:<5} {}",
             r.command,
             lic,
             r.license.as_deref().unwrap_or("unknown")
-        ));
+        ).ok();
     }
     out
 }

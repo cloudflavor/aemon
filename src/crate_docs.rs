@@ -1,9 +1,9 @@
 //! docs.rs source: rustdoc JSON for any crate, exact version.
 //!
-//!   https://docs.rs/crate/<name>/<version>/json   (application/zstd)
+//!   <https://docs.rs/crate>/<name>/<version>/json   (application/zstd)
 //!
 //! The JSON gives structured items (`index`) plus canonical paths (`paths`), which
-//! is the Rust long tail DevDocs does not carry (serde, axum, ratatui, ...). One
+//! is the Rust long tail `DevDocs` does not carry (serde, axum, ratatui, ...). One
 //! entry per documented item, one page per module, so search results read like
 //! `axum::extract::Path` rather than like a chunk of prose.
 
@@ -56,7 +56,7 @@ pub fn ingest_following(
     Ok((stats, followed))
 }
 
-/// Sibling crates named `<crate>-*` in the cached rustdoc JSON's external_crates.
+/// Sibling crates named `<crate>-*` in the cached rustdoc JSON's `external_crates`.
 fn reexport_siblings(spec: &str) -> Vec<String> {
     let (name, version) = match spec.split_once('@') {
         Some((n, v)) => (n.to_string(), v.to_string()),
@@ -82,7 +82,7 @@ fn reexport_siblings(spec: &str) -> Vec<String> {
                 .iter()
                 .any(|p| n.starts_with(p.as_str()) || n.replace('_', "-").starts_with(p.as_str()))
         })
-        .map(|n| n.to_string())
+        .map(std::string::ToString::to_string)
         .collect();
     out.sort();
     out.dedup();
@@ -219,14 +219,11 @@ pub fn ingest_as(
             continue;
         }
 
-        let page_id = match page_ids.get(&module) {
-            Some(id) => *id,
-            None => {
-                let pid = store::insert_page(&tx, doc_id, &module, Some(&module), Some(&kind))?;
-                page_ids.insert(module.clone(), pid);
-                stats.pages += 1;
-                pid
-            }
+        let page_id = if let Some(id) = page_ids.get(&module) { *id } else {
+            let pid = store::insert_page(&tx, doc_id, &module, Some(&module), Some(&kind))?;
+            page_ids.insert(module.clone(), pid);
+            stats.pages += 1;
+            pid
         };
 
         store::insert_entry(
@@ -256,7 +253,7 @@ fn http_get(url: &str) -> Result<Vec<u8>> {
     let client = reqwest::blocking::Client::builder()
         .user_agent("aemon/0.1")
         .connect_timeout(std::time::Duration::from_secs(20))
-        .timeout(std::time::Duration::from_secs(180))
+        .timeout(std::time::Duration::from_mins(3))
         .build()?;
     let mut last = None;
     for attempt in 1..=4u64 {
@@ -372,8 +369,7 @@ fn render_type(t: &Value) -> String {
             let path = v["path"].as_str().unwrap_or("_");
             format!("{path}{}", render_args(&v["args"]))
         }
-        "generic" => v.as_str().unwrap_or("_").to_string(),
-        "primitive" => v.as_str().unwrap_or("_").to_string(),
+        "generic" | "primitive" => v.as_str().unwrap_or("_").to_string(),
         "borrowed_ref" => {
             let life = v["lifetime"].as_str().map(|l| format!("'{l} ")).unwrap_or_default();
             let m = if v["is_mutable"].as_bool().unwrap_or(false) {
@@ -407,7 +403,6 @@ fn render_type(t: &Value) -> String {
         "impl_trait" => "impl Trait".to_string(),
         "dyn_trait" => "dyn Trait".to_string(),
         "function_pointer" => "fn(..)".to_string(),
-        "infer" => "_".to_string(),
         _ => "_".to_string(),
     }
 }
@@ -434,8 +429,6 @@ fn render_args(args: &Value) -> String {
                 } else {
                     format!("'{l}")
                 }
-            } else if a.get("const").is_some() {
-                "_".to_string()
             } else {
                 "_".to_string()
             }

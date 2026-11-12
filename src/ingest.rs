@@ -1,13 +1,13 @@
-//! Docset acquisition + extraction into SQLite.
+//! Docset acquisition + extraction into `SQLite`.
 //!
 //! Supported sources:
-//!   * kapeli/Dash/Zeal feed tarball -> https://kapeli.com/feeds/<Feed>.tgz
+//!   * kapeli/Dash/Zeal feed tarball -> <https://kapeli.com/feeds>/<Feed>.tgz
 //!     (works with any local .tgz too)
 //!   * a local `.docset` directory (e.g. one already unpacked by Zeal in
 //!     ~/.local/share/Zeal/Zeal/docsets)
 //!
 //! A docset directory looks like:
-//!   <Name>.docset/Contents/Resources/docSet.dsidx        (SQLite)
+//!   <Name>.docset/Contents/Resources/docSet.dsidx        (`SQLite`)
 //!   <Name>.docset/Contents/Resources/Documents/**/*.html
 //!
 //! `docSet.dsidx` only names symbols: `searchIndex(id, name, type, path)`.
@@ -92,22 +92,17 @@ pub fn run(conn: &mut Connection, opts: &Options) -> Result<Stats> {
     let mut page_ids: HashMap<String, i64> = HashMap::new();
 
     for file in &files {
-        let rel = match file.strip_prefix(&docs_dir) {
-            Ok(r) => r.to_string_lossy().replace('\\', "/"),
-            Err(_) => continue,
+        let Ok(rel_os) = file.strip_prefix(&docs_dir) else {
+            continue;
         };
+        let rel = rel_os.to_string_lossy().replace('\\', "/");
         let meta = page_meta.get(&rel);
-        let title = meta
-            .map(|(n, _)| n.clone())
-            .unwrap_or_else(|| rel.rsplit('/').next().unwrap_or(&rel).to_string());
-        let kind = meta.map(|(_, k)| k.clone()).unwrap_or_else(|| "page".to_string());
+        let title = meta.map_or_else(|| rel.rsplit('/').next().unwrap_or(&rel).to_string(), |(n, _)| n.clone());
+        let kind = meta.map_or_else(|| "page".to_string(), |(_, k)| k.clone());
 
-        let html = match fs::read_to_string(file) {
-            Ok(h) => h,
-            Err(_) => {
-                stats.skipped += 1;
-                continue;
-            }
+        let Ok(html) = fs::read_to_string(file) else {
+            stats.skipped += 1;
+            continue;
         };
 
         match ingest_page(&tx, doc_id, &rel, &title, &kind, &html, opts.chunk)? {
@@ -157,7 +152,7 @@ pub fn run(conn: &mut Connection, opts: &Options) -> Result<Stats> {
 
 /// Shared page pipeline: HTML -> flattened text -> sectioned chunks -> entries.
 ///
-/// Used by every source (Dash/Zeal docsets, DevDocs packages, ...). Returns the
+/// Used by every source (Dash/Zeal docsets, `DevDocs` packages, ...). Returns the
 /// page id and how many entries were written, or `None` if the page was empty
 /// or unparseable.
 pub fn ingest_page(
@@ -173,9 +168,8 @@ pub fn ingest_page(
         return Ok(None);
     }
     let marked = text::mark_headings(&text::strip_tables(html));
-    let flat = match html2text::from_read(marked.as_bytes(), 100) {
-        Ok(s) => s,
-        Err(_) => return Ok(None),
+    let Ok(flat) = html2text::from_read(marked.as_bytes(), 100) else {
+        return Ok(None);
     };
     let chunks = text::chunk(&text::clean_noise(&flat), chunk, title);
     // Junk filter: sub-80-char fragments rank on nothing and pad the corpus.
@@ -240,39 +234,37 @@ fn locate_docset(opts: &Options) -> Result<(PathBuf, String)> {
         fs::write(&dsidx_marker, b"1")?;
     }
 
-    let dir = find_docset_dir(&unpack_root)?
+    let dir = find_docset_dir(&unpack_root)
         .with_context(|| format!("no .docset directory under {}", unpack_root.display()))?;
     Ok((dir, format!("feed:{}", tgz.display())))
 }
 
 /// `<Name>.docset` given, or a directory containing exactly one `.docset`.
 fn normalize_docset(dir: &Path) -> Result<PathBuf> {
-    if dir.extension().map(|e| e == "docset").unwrap_or(false) {
+    if dir.extension().is_some_and(|e| e == "docset") {
         return Ok(dir.to_path_buf());
     }
-    find_docset_dir(dir)?.with_context(|| format!("no .docset directory in {}", dir.display()))
+    find_docset_dir(dir).with_context(|| format!("no .docset directory in {}", dir.display()))
 }
 
-fn find_docset_dir(root: &Path) -> Result<Option<PathBuf>> {
+fn find_docset_dir(root: &Path) -> Option<PathBuf> {
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let entries = match fs::read_dir(&dir) {
-            Ok(e) => e,
-            Err(_) => continue,
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
         };
         for e in entries.flatten() {
             let p = e.path();
             if p.is_dir() {
-                if p.extension().map(|x| x == "docset").unwrap_or(false) {
-                    if p.join("Contents/Resources/docSet.dsidx").is_file() {
-                        return Ok(Some(p));
+                if p.extension().is_some_and(|x| x == "docset")
+                    && p.join("Contents/Resources/docSet.dsidx").is_file() {
+                        return Some(p);
                     }
-                }
                 stack.push(p);
             }
         }
     }
-    Ok(None)
+    None
 }
 
 fn collect_html(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
@@ -285,8 +277,7 @@ fn collect_html(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
             } else if p
                 .extension()
                 .and_then(|x| x.to_str())
-                .map(|x| x.eq_ignore_ascii_case("html") || x.eq_ignore_ascii_case("htm"))
-                .unwrap_or(false)
+                .is_some_and(|x| x.eq_ignore_ascii_case("html") || x.eq_ignore_ascii_case("htm"))
             {
                 out.push(p);
             }
@@ -366,7 +357,7 @@ fn read_version(plist: &Path) -> Option<String> {
     None
 }
 
-/// "python 3" -> "Python_3"; "Rust" -> "Rust"; "tailwind css" -> "Tailwind_CSS"
+/// "python 3" -> "`Python_3`"; "Rust" -> "Rust"; "tailwind css" -> "`Tailwind_CSS`"
 pub fn guess_feed_name(name: &str) -> String {
     name.split_whitespace()
         .map(|w| {

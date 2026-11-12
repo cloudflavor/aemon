@@ -1,10 +1,10 @@
 //! Web sources: `llms.txt` and package READMEs.
 //!
-//! Two gaps left after DevDocs + docs.rs + git repos: modern projects that only
+//! Two gaps left after `DevDocs` + docs.rs + git repos: modern projects that only
 //! publish `llms-full.txt` (Next.js, Svelte, Bun, Pydantic, tRPC), and the npm/PyPI
 //! long tail whose documentation is just a README.
 //!
-//!   aemon llms https://nextjs.org/docs/llms-full.txt --name nextjs
+//!   aemon llms <https://nextjs.org/docs/llms-full.txt> --name nextjs
 //!   aemon pkg prisma            # npm README (unpkg)
 //!   aemon pkg pydantic --lang pypi
 //!
@@ -23,7 +23,7 @@ fn client() -> Result<reqwest::blocking::Client> {
     Ok(reqwest::blocking::Client::builder()
         .user_agent("aemon/0.1")
         .connect_timeout(Duration::from_secs(20))
-        .timeout(Duration::from_secs(180))
+        .timeout(Duration::from_mins(3))
         .build()?)
 }
 
@@ -72,54 +72,51 @@ fn fetch_llms(url: &str) -> Result<(String, String)> {
     Ok((String::from_utf8_lossy(&bytes).to_string(), url.to_string()))
 }
 
-/// A package registry README: PyPI serves it as JSON, npm via unpkg.
+/// A package registry README: `PyPI` serves it as JSON, npm via unpkg.
 pub fn ingest_pkg(
     conn: &mut Connection,
     name: &str,
     lang: &str,
     chunk: usize,
 ) -> Result<Stats> {
-    let (body, version, source) = match lang {
-        "pypi" => {
-            let url = format!("https://pypi.org/pypi/{name}/json");
-            let bytes = get(&url)?;
-            let v: serde_json::Value = serde_json::from_slice(&bytes)?;
-            let desc = v["info"]["description"].as_str().unwrap_or_default();
-            if desc.trim().is_empty() {
-                bail!("{name} has no long description on PyPI");
-            }
-            (
-                desc.to_string(),
-                v["info"]["version"].as_str().unwrap_or("").to_string(),
-                url,
-            )
+    let (body, version, source) = if lang == "pypi" {
+        let url = format!("https://pypi.org/pypi/{name}/json");
+        let bytes = get(&url)?;
+        let v: serde_json::Value = serde_json::from_slice(&bytes)?;
+        let desc = v["info"]["description"].as_str().unwrap_or_default();
+        if desc.trim().is_empty() {
+            bail!("{name} has no long description on PyPI");
         }
-        _ => {
-            // npm: the packument is tens of MB; the README is a few KB on unpkg
-            let mut found = None;
-            for base in ["https://unpkg.com", "https://cdn.jsdelivr.net/npm"] {
-                let url = format!("{base}/{name}/README.md");
-                if let Ok(bytes) = get(&url) {
-                    if !bytes.is_empty() {
-                        found = Some((
-                            String::from_utf8_lossy(&bytes).to_string(),
-                            url,
-                        ));
-                        break;
-                    }
+        (
+            desc.to_string(),
+            v["info"]["version"].as_str().unwrap_or("").to_string(),
+            url,
+        )
+    } else {
+        // npm: the packument is tens of MB; the README is a few KB on unpkg
+        let mut found = None;
+        for base in ["https://unpkg.com", "https://cdn.jsdelivr.net/npm"] {
+            let url = format!("{base}/{name}/README.md");
+            if let Ok(bytes) = get(&url) {
+                if !bytes.is_empty() {
+                    found = Some((
+                        String::from_utf8_lossy(&bytes).to_string(),
+                        url,
+                    ));
+                    break;
                 }
             }
-            let Some((body, source)) = found else {
-                bail!("no README for {name} on unpkg or jsDelivr");
-            };
-            let meta_url = format!("https://registry.npmjs.org/{name}/latest");
-            let version = get(&meta_url)
-                .ok()
-                .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-                .and_then(|v| v["version"].as_str().map(str::to_string))
-                .unwrap_or_default();
-            (body, version, source)
         }
+        let Some((body, source)) = found else {
+            bail!("no README for {name} on unpkg or jsDelivr");
+        };
+        let meta_url = format!("https://registry.npmjs.org/{name}/latest");
+        let version = get(&meta_url)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+            .and_then(|v| v["version"].as_str().map(str::to_string))
+            .unwrap_or_default();
+        (body, version, source)
     };
 
     let corpus = name.to_string();

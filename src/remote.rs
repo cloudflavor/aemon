@@ -3,8 +3,8 @@
 //! Two transports, both of which simply forward the command line and return what the
 //! remote `aemon` prints:
 //!
-//!   AEMON_REMOTE=ssh://sf                 # ssh builder-host aemon <args>   (no daemon, no port)
-//!   AEMON_REMOTE=http://sf:8099           # needs `aemon serve` on sf
+//!   `AEMON_REMOTE=ssh://sf`                 # ssh builder-host aemon <args>   (no daemon, no port)
+//!   `AEMON_REMOTE=http://sf:8099`           # needs `aemon serve` on sf
 //!
 //! SSH is the default recommendation: authentication is already solved by your keys,
 //! nothing listens on a port, and a query costs one exec (~50–150 ms on a LAN).
@@ -48,7 +48,7 @@ fn run_ssh(target: &str, args: &[String]) -> Result<i32> {
         ],
     };
 
-    let mut last = 1;
+    let mut last;
     for bin in &candidates {
         let mut cmd = Command::new("ssh");
         cmd.arg("-o").arg("BatchMode=yes");
@@ -76,7 +76,7 @@ fn run_ssh(target: &str, args: &[String]) -> Result<i32> {
 fn run_http(base: &str, args: &[String]) -> Result<i32> {
     let url = format!("{}/rpc", base.trim_end_matches('/'));
     let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(300))
+        .timeout(std::time::Duration::from_mins(5))
         .build()?;
     let resp = client
         .post(&url)

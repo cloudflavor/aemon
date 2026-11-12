@@ -107,7 +107,7 @@ impl Provider {
 
         // 1) a name from `[models.<name>]`
         if let Some(entry) = cfg.models.get(spec) {
-            let mut p = Provider::from_entry(entry, &cfg);
+            let p = Provider::from_entry(entry, &cfg);
             p.probe().with_context(|| format!("model {spec:?}"))?;
             return Ok(p);
         }
@@ -116,7 +116,7 @@ impl Provider {
         if spec == "auto" {
             if let Some(name) = cfg.default.clone() {
                 if let Some(entry) = cfg.models.get(&name) {
-                    let mut p = Provider::from_entry(entry, &cfg);
+                    let p = Provider::from_entry(entry, &cfg);
                     if p.probe().is_ok() {
                         return Ok(p);
                     }
@@ -324,10 +324,10 @@ impl Provider {
         }
     }
 
-    fn http(&self) -> Result<reqwest::blocking::Client> {
+    fn http() -> Result<reqwest::blocking::Client> {
         reqwest::blocking::Client::builder()
             .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(120))
+            .timeout(Duration::from_mins(2))
             .build()
             .context("building http client")
     }
@@ -347,7 +347,7 @@ impl Provider {
         }
         let url = format!("{}/v1/models", self.base.trim_end_matches('/'));
         let resp = self
-            .auth(self.http()?.get(&url))
+            .auth(Self::http()?.get(&url))
             .send()
             .with_context(|| format!("GET {url}"))?;
         if !resp.status().is_success() {
@@ -374,7 +374,7 @@ impl Provider {
                 "stream": false,
             });
             let resp = self
-                .auth(self.http()?.post(&url).json(&body))
+                .auth(Self::http()?.post(&url).json(&body))
                 .send()
                 .with_context(|| format!("POST {url}"))?;
             let status = resp.status();
@@ -392,7 +392,7 @@ impl Provider {
             let finish = v["choices"][0]["finish_reason"].as_str().unwrap_or("?");
             last = format!(
                 "empty content (finish={finish}, budget={budget}, reasoning={})",
-                msg["reasoning"].as_str().map(|r| r.len()).unwrap_or(0)
+                msg["reasoning"].as_str().map_or(0, str::len)
             );
             if finish != "length" || attempt == 1 {
                 break;
@@ -421,7 +421,7 @@ fn key_from(cfg: &ModelConfig, section: Option<&ProviderSection>) -> Option<Stri
 /// Configured models and roles, for `aemon models`. Never includes key material.
 pub fn listing() -> Vec<serde_json::Value> {
     let cfg = load_config();
-    let mut roles_by_model: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    let mut roles_by_model: std::collections::BTreeMap<String, Vec<String>> = std::collections::BTreeMap::default();
     for (role, model) in &cfg.roles {
         roles_by_model.entry(model.clone()).or_default().push(role.clone());
     }
@@ -475,6 +475,8 @@ impl Provider {
     ///
     /// Used to refuse bulk operations against a metered API without an explicit opt-in —
     /// `enrich` runs one call per chunk, so a wrong default there is expensive.
+    // ".local" / ".home.arpa" are hostname suffixes, not file extensions.
+    #[allow(clippy::case_sensitive_file_extension_comparisons)]
     pub fn is_cloud(&self) -> bool {
         if self.name == "openai" {
             return true;

@@ -10,6 +10,7 @@
 //! BM25 scores are negative (more negative = better), so relevance is `-score`.
 
 use anyhow::{Context, Result};
+use std::fmt::Write;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -39,7 +40,7 @@ pub fn open(path: &Path) -> Result<Connection> {
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
     // Bulk imports hold the write lock for a whole docset; waiters must be patient.
-    conn.busy_timeout(std::time::Duration::from_secs(300))?;
+    conn.busy_timeout(std::time::Duration::from_mins(5))?;
     crate::migrations::migrate(&conn)?;
     Ok(conn)
 }
@@ -168,6 +169,7 @@ pub struct Hit {
     pub exact: bool,
     /// share of the source corpus that has an LLM summary (0.0–1.0)
     #[serde(skip)]
+    #[allow(dead_code)] // surfaced by audit paths still being wired
     pub coverage: f64,
 }
 
@@ -294,7 +296,7 @@ pub fn candidates(conn: &Connection, query: &str, opts: &SearchOpts<'_>) -> Resu
     // One hit per page: a long page split into chunks otherwise fills the whole
     // result list with the same section.
     if !opts.all_pages {
-        let mut seen: std::collections::HashSet<(String, String)> = Default::default();
+        let mut seen: std::collections::HashSet<(String, String)> = std::collections::HashSet::default();
         best.retain(|h| {
             let key = (h.doc.clone(), h.path.clone().unwrap_or_default());
             seen.insert(key)
@@ -389,7 +391,7 @@ fn run_query(
     version: Option<&str>,
 ) -> Result<Vec<Hit>> {
     let mut sql = String::from(
-        r#"
+        r"
         select e.id,
                d.name,
                coalesce(d.library, d.name),
@@ -411,7 +413,7 @@ fn run_query(
            and (?5 is null or coalesce(d.library, d.name) = ?5)
            and (?7 is null or d.version = ?7)
            and length(e.body) >= ?4
-        "#,
+        ",
     );
     if !include_symbols {
         sql.push_str(" and e.kind not like 'symbol:%'\n");
@@ -422,10 +424,10 @@ fn run_query(
         }
         let list = ids
             .iter()
-            .map(|i| i.to_string())
+            .map(std::string::ToString::to_string)
             .collect::<Vec<_>>()
             .join(",");
-        sql.push_str(&format!(" and e.doc_id in ({list})\n"));
+        writeln!(sql, " and e.doc_id in ({list})").ok();
     }
     sql.push_str(" order by score limit ?3");
 
@@ -513,7 +515,7 @@ fn tokenize(query: &str) -> Vec<String> {
     query
         .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-' || c == '.' || c == ':'))
         .filter(|t| !t.is_empty())
-        .map(|t| t.to_string())
+        .map(std::string::ToString::to_string)
         .collect()
 }
 
@@ -623,14 +625,14 @@ pub fn resolve_library(conn: &Connection, query: &str, limit: usize) -> Result<V
         });
         e.score += h.relevance;
         if h.relevance > 0.0 && e.best_title.is_empty() {
-            e.best_title = h.title.clone();
+            e.best_title.clone_from(&h.title);
         }
     }
     // how many corpora each library has, for context
     let mut stmt = conn.prepare("select coalesce(library, name), count(*) from docs group by 1")?;
     let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
     let counts: HashMap<String, usize> = rows
-        .filter_map(|r| r.ok())
+        .filter_map(std::result::Result::ok)
         .map(|(l, c)| (l, c as usize))
         .collect();
     let mut out: Vec<LibraryHit> = by_lib
@@ -652,7 +654,7 @@ pub fn resolve_library(conn: &Connection, query: &str, limit: usize) -> Result<V
 pub fn query_hash(query: &str) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in query.to_lowercase().bytes() {
-        h ^= b as u64;
+        h ^= u64::from(b);
         h = h.wrapping_mul(0x1000_0000_01b3);
     }
     format!("{h:016x}")
@@ -663,7 +665,7 @@ pub fn library_names(conn: &Connection) -> Result<Vec<String>> {
     let mut stmt = conn.prepare(
         "select coalesce(library, name) lib, count(*) c from docs group by 1 order by c desc",
     )?;
-    let rows = stmt.query_map([], |r| Ok(r.get::<_, String>(0)?))?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
     let mut out = Vec::new();
     for r in rows {
         out.push(r?);
@@ -704,7 +706,7 @@ pub fn entries_to_prune(
     limit: usize,
 ) -> Result<Vec<(i64, String, String)>> {
     let mut stmt = conn.prepare(
-        r#"
+        r"
         select e.id, e.title, e.body
           from entries e
           join docs d on d.id = e.doc_id
@@ -712,7 +714,7 @@ pub fn entries_to_prune(
          where d.name = ?1 and p.entry_id is null and e.kind not like 'symbol:%'
          order by length(e.body)
          limit ?2
-        "#,
+        ",
     )?;
     let rows = stmt.query_map(params![doc, limit as i64], |r| {
         Ok((r.get(0)?, r.get(1)?, r.get(2)?))
@@ -759,7 +761,7 @@ pub fn load_ranks(conn: &Connection, qhash: &str, ids: &[i64]) -> Result<HashMap
     }
     let list = ids
         .iter()
-        .map(|i| i.to_string())
+        .map(std::string::ToString::to_string)
         .collect::<Vec<_>>()
         .join(",");
     let sql = format!(
@@ -794,7 +796,7 @@ pub fn entries_to_enrich(
     limit: usize,
 ) -> Result<Vec<(i64, String, String, String)>> {
     let mut stmt = conn.prepare(
-        r#"
+        r"
         select e.id, e.title, e.kind, e.body
           from entries e
           join docs d on d.id = e.doc_id
@@ -804,7 +806,7 @@ pub fn entries_to_enrich(
            and length(e.body) >= 200
          order by e.path, e.ord
          limit ?2
-        "#,
+        ",
     )?;
     let rows = stmt.query_map(params![doc, limit as i64], |r| {
         Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
@@ -816,6 +818,7 @@ pub fn entries_to_enrich(
     Ok(out)
 }
 
+#[allow(dead_code)] // single-entry variant kept beside the bulk enrich path
 pub fn set_summary(conn: &Connection, entry_id: i64, summary: &str) -> Result<()> {
     conn.execute(
         "update entries set summary = ?2 where id = ?1",
@@ -837,11 +840,11 @@ pub fn refresh_summary_coverage(conn: &Connection, doc: &str) -> Result<f64> {
 
 pub fn enrich_progress(conn: &Connection, doc: &str) -> Result<(i64, i64)> {
     let row = conn.query_row(
-        r#"
+        r"
         select count(*), sum(case when e.summary is null then 0 else 1 end)
           from entries e join docs d on d.id = e.doc_id
          where d.name = ?1 and e.kind not like 'symbol:%' and length(e.body) >= 200
-        "#,
+        ",
         params![doc],
         |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?.unwrap_or(0))),
     )?;
@@ -850,8 +853,10 @@ pub fn enrich_progress(conn: &Connection, doc: &str) -> Result<(i64, i64)> {
 
 /// Entry metadata plus its page, for expansion.
 pub struct EntryRef {
+    #[allow(dead_code)] // row identity travels with the payload
     pub id: i64,
     pub page_id: Option<i64>,
+    #[allow(dead_code)]
     pub ord: i64,
     pub title: String,
     pub body: String,
@@ -862,12 +867,12 @@ pub struct EntryRef {
 
 pub fn entry_ref(conn: &Connection, entry_id: i64) -> Result<Option<EntryRef>> {
     let mut stmt = conn.prepare(
-        r#"
+        r"
         select e.id, e.page_id, e.ord, e.title, e.body,
                coalesce(d.library, d.name), e.kind, e.path
           from entries e join docs d on d.id = e.doc_id
          where e.id = ?1
-        "#,
+        ",
     )?;
     let mut rows = stmt.query(params![entry_id])?;
     match rows.next()? {
@@ -901,7 +906,7 @@ pub fn expand_entry(conn: &Connection, entry_id: i64, budget: usize) -> Result<O
     let rows = stmt.query_map(params![page_id], |r| {
         Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
     })?;
-    let chunks: Vec<(i64, String, String)> = rows.filter_map(|r| r.ok()).collect();
+    let chunks: Vec<(i64, String, String)> = rows.filter_map(std::result::Result::ok).collect();
     let Some(pos) = chunks.iter().position(|(id, _, _)| *id == entry_id) else {
         return Ok(Some(hit.body));
     };
@@ -925,8 +930,8 @@ pub fn expand_entry(conn: &Connection, entry_id: i64, budget: usize) -> Result<O
             // when the budget carries us into the next section, label it so the
             // reader (model or human) knows where one item ends and the next begins
             if chunks[i].1 != last_title && !chunks[i].1.trim().is_empty() {
-                out.push_str(&format!("\n\n### {}\n\n", chunks[i].1));
-                last_title = chunks[i].1.clone();
+                write!(out, "\n\n### {}\n\n", chunks[i].1).ok();
+                last_title.clone_from(&chunks[i].1);
             } else {
                 out.push_str("\n\n");
             }
@@ -941,7 +946,7 @@ pub fn expand_entry(conn: &Connection, entry_id: i64, budget: usize) -> Result<O
         if used + len > budget {
             break;
         }
-        out.push_str(&format!("\n\n### {}\n\n{}", chunks[i].1, chunks[i].2));
+        write!(out, "\n\n### {}\n\n{}", chunks[i].1, chunks[i].2).ok();
         used += len;
         i += 1;
     }
@@ -985,14 +990,14 @@ pub struct DocRow {
 }
 
 pub fn list_docs(conn: &Connection) -> Result<Vec<DocRow>> {
-    let sql = r#"
+    let sql = r"
         select d.name, d.library, d.version, d.release, d.kind, d.source, d.ingested_at,
                (select count(*) from pages p where p.doc_id = d.id),
                (select count(*) from entries e where e.doc_id = d.id),
                (select count(*) from entries e where e.doc_id = d.id and e.summary is not null)
           from docs d
          order by coalesce(d.library, d.name), d.version
-    "#;
+    ";
     let mut stmt = conn.prepare(sql)?;
     let rows = stmt.query_map([], |r| {
         Ok(DocRow {
@@ -1099,8 +1104,7 @@ fn chrono_ish_now() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_secs());
     let days = (secs / 86_400) as i64;
     let rem = secs % 86_400;
     let (y, m, d) = civil_from_days(days);
