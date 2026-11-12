@@ -1,0 +1,12 @@
+name: hello
+
+on:
+  workflow_dispatch:
+
+jobs:
+  hello:
+    runs-on: [tomis-ci]
+    steps:
+      - run: echo "hello from container"; whoami; pwd
+      - uses: actions/checkout@v4
+      - run: ls -la | head -5
