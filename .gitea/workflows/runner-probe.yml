@@ -4,7 +4,6 @@ name: runner-probe
 # Jobs whose label has no runner stay queued; that is the answer too.
 
 on:
-  push:
   workflow_dispatch:
 
 jobs:
