@@ -1,182 +1,115 @@
 name: release
-
-# Forgejo Actions (Iceberg). Shell-only steps on purpose: no dependency on the GitHub
-# action proxy, so this runs on a host runner with cargo and curl installed.
-#
-# Requires a runner whose labels include `macos` (Apple Silicon, Darwin arm64) and one
-# that includes `linux` — register the Mac with
-#
-#   forgejo-runner register --no-interactive \
-#     --instance https://git.example.com --token <registration-token> \
-#     --name macbook --labels macos,darwin,arm64:host
-#
-# `:host` means "run directly on the runner machine", which is what a macOS runner needs
-# (no Linux containers on Darwin).
-
-on:
+true:
   push:
-    tags: ["v*"]
-  workflow_dispatch:
-
+    tags:
+    - v*
+  workflow_dispatch: null
 jobs:
   build-macos:
     name: macOS arm64
-    # ci-host registers with the connection label `macos:host`: the `:host` suffix selects
-    # the host executor, which is the only thing that can run on Darwin. A bare `macos`
-    # connection label makes v13.2.1 refuse to start ("Docker Engine socket not found").
     runs-on: macos
     steps:
-      - name: Checkout
-        run: |
-          set -eu
-          echo "runner: $(uname -m) $(sw_vers -productVersion)"
-          echo "workdir: $(pwd)"
-          # HTTPS has no usable credential on the runner keychain; the repo's read-only
-          # deploy key "ci-runner-macos" authenticates the clone over SSH instead.
-          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/id_ed25519_ci-host -o IdentitiesOnly=yes"
-          git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
-            "ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git" src
-          cd src
-          git log --oneline -1
+    - name: Checkout
+      run: "set -eu\nLOG=/tmp/aemon-ci.log\necho \"STEP1 checkout start $(date -Iseconds)\" >>\"$LOG\"\
+        \n# The runner user has no HTTPS credential for Iceberg; the repo's read-only deploy key\n# \"\
+        ci-runner-macos\" authenticates this clone over SSH instead.\nexport GIT_SSH_COMMAND=\"ssh -i\
+        \ $HOME/.ssh/id_ed25519_ci-host -o IdentitiesOnly=yes\"\ngit clone --depth 1 --branch \"${GITHUB_REF_NAME}\"\
+        \ \\\n  \"ssh://git@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git\" src\ncd src\ngit\
+        \ log --oneline -1\necho \"STEP1 done $(date -Iseconds)\" >>\"$LOG\"\n"
+    - name: Build
+      run: "set -euo pipefail\nLOG=/tmp/aemon-ci.log\necho \"STEP2 build start $(date -Iseconds)\" >>\"\
+        $LOG\"\ncd src\nif ! command -v cargo >/dev/null 2>&1; then\n  curl --proto '=https' --tlsv1.2\
+        \ -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal\n  . \"$HOME/.cargo/env\"\nfi\nMACOSX_DEPLOYMENT_TARGET=11.0\
+        \ cargo build --release --locked 2>&1 | tee -a \"$LOG\"\ntest -x target/release/aemon || { echo\
+        \ \"BUILD FAILED\"; tail -40 \"$LOG\"; exit 1; }\n# Unsigned arm64 binaries are killed at exec.\
+        \ Ad-hoc signing works unattended; the\n# developer identity fails headless (errSecInternalComponent).\n\
+        codesign --force --sign - target/release/aemon 2>>\"$LOG\" || true\necho \"STEP2 done $(date -Iseconds)\"\
+        \ >>\"$LOG\"\ntarget/release/aemon --version\n"
+    - name: Package
+      run: 'set -eu
 
-      - name: Build
-        env:
-          AEMON_SKIP_SIGN: "1"   # diagnostic run: prove the rest of the job works
-        run: |
-          set -euo pipefail
-          echo "STEP2 build start $(date -Iseconds)" >>/tmp/aemon-ci-build.log
-          cd src
-          LOG=/tmp/aemon-ci-build.log
-          echo "build output: $LOG" >>"$LOG"
-          command -v sw_vers && sw_vers
-          echo "SHELL=$0"; (set -o pipefail 2>/dev/null && echo "pipefail ok") || echo "pipefail unsupported in $0"
-          if ! command -v cargo >/dev/null 2>&1; then
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-            . "$HOME/.cargo/env"
-          fi
-          # Diagnostic: is the step boundary itself at codesign, or is there a per-step
-          # time limit? Skip signing entirely for one run and see if Package/Upload pass.
-          MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked 2>&1 | tee -a "$LOG"
-          test -x target/release/aemon || { echo "BUILD FAILED, see $LOG"; tail -40 "$LOG"; exit 1; }
-          # Ad-hoc signature, explicitly. `| tee` was hiding codesign's exit status under
-          # pipefail's exception to pipelines, and the developer identity fails headless.
-          if [ -z "${AEMON_SKIP_SIGN:-}" ]; then
-            codesign --force --sign - target/release/aemon </dev/null >>"$LOG" 2>>"$LOG" &
-            wait $! || true
-          fi
-          echo "signed (ad-hoc)"
-          target/release/aemon --version
-          if ! command -v cargo >/dev/null 2>&1; then
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-            . "$HOME/.cargo/env"
-          fi
-          MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked
-          # unsigned binaries are killed on arm64 macOS; ad-hoc signing works unattended,
-          # the developer identity fails with errSecInternalComponent in a headless session
-          codesign --force --sign - target/release/aemon
-          echo "STEP2 done $(date -Iseconds)" >>"$LOG"
-          target/release/aemon --version
+        echo "STEP3 package start $(date -Iseconds)" >>/tmp/aemon-ci.log
 
-      - name: Package
-        env:
-          AEMON_CI_STEP3: "1"
-        run: |
-          set -eu
-          echo "STEP3 package start $(date -Iseconds)" >>/tmp/aemon-ci-build.log
-          cd src
-          out="aemon-${GITHUB_REF_NAME}-aarch64-apple-darwin.tar.gz"
-          mkdir -p ../dist
-          cp target/release/aemon ../dist/aemon
-          cp LICENSE NOTICE ../dist/
-          tar -C ../dist -czf "../$out" aemon LICENSE NOTICE
-          shasum -a 256 "../$out" > "../$out.sha256"
-          cat "../$out.sha256"
-          echo "STEP3 done $(date -Iseconds)" >>/tmp/aemon-ci-build.log
+        cd src
 
-      - name: Upload to the release
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
-          tag="${GITHUB_REF_NAME}"
-          body="Prebuilt binaries. The corpus is not distributed: sources/sources.json records every source and licence."
-          rel=$(curl -sk -X POST "${api}/releases" \
-            -H "Authorization: token ${TOKEN}" -H "Content-Type: application/json" \
-            -d "{\"tag_name\":\"${tag}\",\"name\":\"aemon ${tag}\",\"body\":\"${body}\"}" || true)
-          # assets are uploaded against the numeric release id, not the tag
-          id=$(printf '%s' "$rel" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
-          if [ -z "$id" ]; then
-            id=$(curl -sk "${api}/releases/tags/${tag}" -H "Authorization: token ${TOKEN}" \
-                 | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
-          fi
-          [ -n "$id" ] || { echo "could not resolve release id for ${tag}"; exit 1; }
-          echo "release id ${id}"
-          for f in ../aemon-*.tar.gz ../aemon-*.tar.gz.sha256; do
-            [ -f "$f" ] || continue
-            echo "uploading $(basename "$f")"
-            curl -sk -X POST "${api}/releases/${id}/assets?name=$(basename "$f")" \
-              -H "Authorization: token ${TOKEN}" -F "attachment=@${f}" >/dev/null
-          done
+        out="aemon-${GITHUB_REF_NAME}-aarch64-apple-darwin.tar.gz"
 
+        mkdir -p ../dist
+
+        cp target/release/aemon ../dist/aemon
+
+        cp LICENSE NOTICE ../dist/
+
+        tar -C ../dist -czf "../$out" aemon LICENSE NOTICE
+
+        shasum -a 256 "../$out" > "../$out.sha256"
+
+        cat "../$out.sha256"
+
+        echo "STEP3 done $(date -Iseconds)" >>/tmp/aemon-ci.log
+
+        '
+    - name: Upload to the release
+      env:
+        TOKEN: ${{ github.token }}
+      run: "set -eu\napi=\"${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}\"\ntag=\"${GITHUB_REF_NAME}\"\
+        \nbody=\"Prebuilt binaries. The corpus is not distributed: sources/sources.json records every\
+        \ source and licence.\"\nrel=$(curl -sk -X POST \"${api}/releases\" \\\n  -H \"Authorization:\
+        \ token ${TOKEN}\" -H \"Content-Type: application/json\" \\\n  -d \"{\\\"tag_name\\\":\\\"${tag}\\\
+        \",\\\"name\\\":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\" || true)\n# assets are uploaded\
+        \ against the numeric release id, not the tag\nid=$(printf '%s' \"$rel\" | grep -o '\"id\":[0-9]*'\
+        \ | head -1 | cut -d: -f2)\nif [ -z \"$id\" ]; then\n  id=$(curl -sk \"${api}/releases/tags/${tag}\"\
+        \ -H \"Authorization: token ${TOKEN}\" \\\n       | grep -o '\"id\":[0-9]*' | head -1 | cut -d:\
+        \ -f2)\nfi\n[ -n \"$id\" ] || { echo \"could not resolve release id for ${tag}\"; exit 1; }\n\
+        echo \"release id ${id}\"\nfor f in ../aemon-*.tar.gz ../aemon-*.tar.gz.sha256; do\n  [ -f \"\
+        $f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename\
+        \ \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\n\
+        done\n"
   build-linux:
     name: Linux x86_64
-    # the instance currently advertises one host runner: ci-runner-macos
-    # (labels: tomis-ci, tomis-host)
-    runs-on: [tomis-ci]
+    runs-on:
+    - tomis-ci
     steps:
-      - name: Checkout
-        run: |
-          set -eu
-          echo "runner: $(uname -m)"
-          echo "workdir: $(pwd)"
-          # The linux host runner gets the job token from the Actions runtime; on macOS the
-          # equivalent HTTPS auth fails, so that job clones over SSH with a deploy key.
-          git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
-            "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" src
+    - name: Checkout
+      run: "set -eu\necho \"runner: $(uname -m)\"\necho \"workdir: $(pwd)\"\n# The linux host runner gets\
+        \ the job token from the Actions runtime; on macOS the\n# equivalent HTTPS auth fails, so that\
+        \ job clones over SSH with a deploy key.\ngit clone --depth 1 --branch \"${GITHUB_REF_NAME}\"\
+        \ \\\n  \"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git\" src\n"
+    - name: Build
+      env:
+        AEMON_SKIP_SIGN: '1'
+      run: 'set -euo pipefail
 
-      - name: Build
-        env:
-          AEMON_SKIP_SIGN: "1"   # diagnostic run: prove the rest of the job works
-        run: |
-          set -euo pipefail
-          echo "STEP2 build start $(date -Iseconds)" >>/tmp/aemon-ci-build.log
-          cd src
-          LOG=/tmp/aemon-ci-build.log
-          echo "build output: $LOG" >>"$LOG"
-          command -v sw_vers && sw_vers
-          echo "SHELL=$0"; (set -o pipefail 2>/dev/null && echo "pipefail ok") || echo "pipefail unsupported in $0"
-          cargo build --release --locked
-          echo "STEP2 done $(date -Iseconds)" >>"$LOG"
-          target/release/aemon --version
+        cd src
 
-      - name: Package
-        env:
-          AEMON_CI_STEP3: "1" and upload
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          cd src
-          out="aemon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz"
-          mkdir -p ../dist
-          cp target/release/aemon ../dist/aemon
-          cp LICENSE NOTICE ../dist/
-          tar -C ../dist -czf "../$out" aemon LICENSE NOTICE
-          sha256sum "../$out" > "../$out.sha256"
-          api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
-          tag="${GITHUB_REF_NAME}"
-          rel=$(curl -sk -X POST "${api}/releases" \
-            -H "Authorization: token ${TOKEN}" -H "Content-Type: application/json" \
-            -d "{\"tag_name\":\"${tag}\",\"name\":\"aemon ${tag}\"}" || true)
-          id=$(printf '%s' "$rel" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
-          if [ -z "$id" ]; then
-            id=$(curl -sk "${api}/releases/tags/${tag}" -H "Authorization: token ${TOKEN}" \
-                 | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
-          fi
-          [ -n "$id" ] || { echo "could not resolve release id for ${tag}"; exit 1; }
-          for f in ../aemon-*.tar.gz ../aemon-*.tar.gz.sha256; do
-            [ -f "$f" ] || continue
-            curl -sk -X POST "${api}/releases/${id}/assets?name=$(basename "$f")" \
-              -H "Authorization: token ${TOKEN}" -F "attachment=@${f}" >/dev/null
-          done
+        LOG=/tmp/aemon-ci-build.log
+
+        : > "$LOG"
+
+        echo "build output: $LOG"
+
+        command -v sw_vers && sw_vers
+
+        echo "SHELL=$0"; (set -o pipefail 2>/dev/null && echo "pipefail ok") || echo "pipefail unsupported
+        in $0"
+
+        cargo build --release --locked
+
+        target/release/aemon --version
+
+        '
+    - name: Package and upload
+      env:
+        TOKEN: ${{ github.token }}
+      run: "set -eu\ncd src\nout=\"aemon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz\"\nmkdir -p\
+        \ ../dist\ncp target/release/aemon ../dist/aemon\ncp LICENSE NOTICE ../dist/\ntar -C ../dist -czf\
+        \ \"../$out\" aemon LICENSE NOTICE\nsha256sum \"../$out\" > \"../$out.sha256\"\napi=\"${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}\"\
+        \ntag=\"${GITHUB_REF_NAME}\"\nrel=$(curl -sk -X POST \"${api}/releases\" \\\n  -H \"Authorization:\
+        \ token ${TOKEN}\" -H \"Content-Type: application/json\" \\\n  -d \"{\\\"tag_name\\\":\\\"${tag}\\\
+        \",\\\"name\\\":\\\"aemon ${tag}\\\"}\" || true)\nid=$(printf '%s' \"$rel\" | grep -o '\"id\"\
+        :[0-9]*' | head -1 | cut -d: -f2)\nif [ -z \"$id\" ]; then\n  id=$(curl -sk \"${api}/releases/tags/${tag}\"\
+        \ -H \"Authorization: token ${TOKEN}\" \\\n       | grep -o '\"id\":[0-9]*' | head -1 | cut -d:\
+        \ -f2)\nfi\n[ -n \"$id\" ] || { echo \"could not resolve release id for ${tag}\"; exit 1; }\n\
+        for f in ../aemon-*.tar.gz ../aemon-*.tar.gz.sha256; do\n  [ -f \"$f\" ] || continue\n  curl -sk\
+        \ -X POST \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization:\
+        \ token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\ndone\n"
