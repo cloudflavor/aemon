@@ -69,7 +69,9 @@ jobs:
       run: 'cargo build --release
 
         '
-    - name: Ls-target-root
-      run: 'ls target
+    - name: Touch-new
+      run: 'touch target/release/marker-file
+
+        ls target/release | head -3
 
         '
