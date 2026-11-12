@@ -10,31 +10,41 @@ jobs:
     runs-on: macos
     steps:
     - name: Checkout
-      uses: actions/checkout@v4
+      run: 'set -eu
+
+        git init .
+
+        git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+
+        git fetch --depth 1 origin "refs/tags/${GITHUB_REF_NAME}"
+
+        git checkout FETCH_HEAD
+
+        git log --oneline -1
+
+        '
     - name: Build
+      env:
+        TOKEN: ${{ github.token }}
+        CARGO_TARGET_DIR: /Users/builder/aemon-ci-target
       run: "set -euo pipefail\nif ! command -v cargo >/dev/null 2>&1; then\n  curl --proto '=https' --tlsv1.2\
         \ -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal\n  . \"$HOME/.cargo/env\"\nfi\nMACOSX_DEPLOYMENT_TARGET=11.0\
         \ cargo build --release --locked\ntest -x /Users/builder/aemon-ci-target/release/aemon\ncodesign\
         \ --force --sign - /Users/builder/aemon-ci-target/release/aemon </dev/null || true\n/Users/builder/aemon-ci-target/release/aemon\
         \ --version\nmkdir -p dist\ntar -C /Users/builder/aemon-ci-target/release -czf dist/aemon-${GITHUB_REF_NAME}-aarch64-apple-darwin.tar.gz\
-        \ aemon\n( cd dist && shasum -a 256 aemon-*.tar.gz > checksums.txt )\nls -la dist/\n"
-      env:
-        CARGO_TARGET_DIR: /Users/builder/aemon-ci-target
-    - name: Upload to the release
-      env:
-        TOKEN: ${{ github.token }}
-      run: "set -eu\napi=\"${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}\"\ntag=\"${GITHUB_REF_NAME}\"\
-        \nbody=\"Prebuilt binaries. The corpus is not distributed: sources/sources.json records every\
-        \ source and licence.\"\nrel=$(curl -sk -X POST \"${api}/releases\" \\\n  -H \"Authorization:\
-        \ token ${TOKEN}\" -H \"Content-Type: application/json\" \\\n  -d \"{\\\"tag_name\\\":\\\"${tag}\\\
-        \",\\\"name\\\":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\nid=$(printf '%s' \"$rel\"\
-        \ | tr ',' '\\n' | grep '^\"id\":' | head -1 | cut -d: -f2)\nif [ -z \"$id\" ]; then\n  id=$(curl\
-        \ -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" \\\n       | grep -o\
-        \ '\"id\":[0-9]*' | head -1 | cut -d: -f2)\nfi\nif [ -z \"$id\" ]; then echo \"release create\
-        \ failed:\"; printf '%s\\n' \"$rel\"; exit 1; fi\necho \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz\
-        \ dist/checksums.txt; do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\
-        \n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization:\
-        \ token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\ndone\n"
+        \ aemon\n( cd dist && shasum -a 256 aemon-*.tar.gz > checksums.txt )\nls -la dist/\nset -eu\n\
+        api=\"${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}\"\ntag=\"${GITHUB_REF_NAME}\"\nbody=\"\
+        Prebuilt binaries. The corpus is not distributed: sources/sources.json records every source and\
+        \ licence.\"\nrel=$(curl -sk -X POST \"${api}/releases\" \\\n  -H \"Authorization: token ${TOKEN}\"\
+        \ -H \"Content-Type: application/json\" \\\n  -d \"{\\\"tag_name\\\":\\\"${tag}\\\",\\\"name\\\
+        \":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\nid=$(printf '%s' \"$rel\" | tr ',' '\\\
+        n' | grep '^\"id\":' | head -1 | cut -d: -f2)\nif [ -z \"$id\" ]; then\n  id=$(curl -sk \"${api}/releases/tags/${tag}\"\
+        \ -H \"Authorization: token ${TOKEN}\" \\\n       | tr ',' '\\n' | grep '^\"id\":' | head -1 |\
+        \ cut -d: -f2)\nfi\nif [ -z \"$id\" ]; then echo \"release create failed:\"; printf '%s\\n' \"\
+        $rel\"; exit 1; fi\necho \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz dist/checksums.txt;\
+        \ do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST\
+        \ \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\"\
+        \ -F \"attachment=@${f}\" >/dev/null\ndone\n"
   build-linux:
     name: Linux x86_64
     runs-on: macos
@@ -56,19 +66,18 @@ jobs:
     - name: Build
       env:
         TOKEN: ${{ github.token }}
-      run: "set -x\ncargo build --release 2>&1 | tail -3\nmkdir -p dist\ntar -C /tmp/ci-target/release\
-        \ -czf dist/aemon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz aemon\necho \"TAR=$?\"\n\
-        ( cd dist && sha256sum aemon-*.tar.gz > checksums.txt )\necho \"SUM=$?\"\nls -la dist/\necho \"\
-        LS=$?\"\nset -eu\necho \"server env:\"; env | grep -E \"^GITHUB_\" | sort\napi=\"${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}\"\
-        \necho \"tag lookup:\"; curl -sk \"${api}/tags/v0.3.0-rcN\" | head -c 300; echo\ntag=\"${GITHUB_REF_NAME}\"\
-        \nbody=\"Prebuilt binaries. The corpus is not distributed: sources/sources.json records every\
-        \ source and licence.\"\nrel=$(curl -sk -X POST \"${api}/releases\" \\\n  -H \"Authorization:\
-        \ token ${TOKEN}\" -H \"Content-Type: application/json\" \\\n  -d \"{\\\"tag_name\\\":\\\"${tag}\\\
-        \",\\\"name\\\":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\nid=$(printf '%s' \"$rel\"\
-        \ | tr ',' '\\n' | grep '^\"id\":' | head -1 | cut -d: -f2)\nif [ -z \"$id\" ]; then\n  id=$(curl\
-        \ -sk \"${api}/releases/tags/${tag}\" -H \"Authorization: token ${TOKEN}\" \\\n       | grep -o\
-        \ '\"id\":[0-9]*' | head -1 | cut -d: -f2)\nfi\nif [ -z \"$id\" ]; then echo \"release create\
-        \ failed:\"; printf '%s\\n' \"$rel\"; exit 1; fi\necho \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz\
-        \ dist/checksums.txt; do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\
-        \n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization:\
-        \ token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\ndone\n"
+        CARGO_TARGET_DIR: /tmp/ci-target
+      run: "cargo build --release\nmkdir -p dist\ntar -C /tmp/ci-target/release -czf dist/aemon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz\
+        \ aemon\n( cd dist && sha256sum aemon-*.tar.gz > checksums.txt )\nls -la dist/\nset -eu\napi=\"\
+        ${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}\"\ntag=\"${GITHUB_REF_NAME}\"\nbody=\"\
+        Prebuilt binaries. The corpus is not distributed: sources/sources.json records every source and\
+        \ licence.\"\nrel=$(curl -sk -X POST \"${api}/releases\" \\\n  -H \"Authorization: token ${TOKEN}\"\
+        \ -H \"Content-Type: application/json\" \\\n  -d \"{\\\"tag_name\\\":\\\"${tag}\\\",\\\"name\\\
+        \":\\\"aemon ${tag}\\\",\\\"body\\\":\\\"${body}\\\"}\")\nid=$(printf '%s' \"$rel\" | tr ',' '\\\
+        n' | grep '^\"id\":' | head -1 | cut -d: -f2)\nif [ -z \"$id\" ]; then\n  id=$(curl -sk \"${api}/releases/tags/${tag}\"\
+        \ -H \"Authorization: token ${TOKEN}\" \\\n       | tr ',' '\\n' | grep '^\"id\":' | head -1 |\
+        \ cut -d: -f2)\nfi\nif [ -z \"$id\" ]; then echo \"release create failed:\"; printf '%s\\n' \"\
+        $rel\"; exit 1; fi\necho \"release id ${id}\"\nfor f in dist/aemon-*.tar.gz dist/checksums.txt;\
+        \ do\n  [ -f \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST\
+        \ \"${api}/releases/${id}/assets?name=$(basename \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\"\
+        \ -F \"attachment=@${f}\" >/dev/null\ndone\n"
