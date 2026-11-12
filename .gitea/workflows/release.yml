@@ -70,9 +70,7 @@ jobs:
         CARGO_TARGET_DIR: /tmp/ci-target
       run: 'cargo build --release
 
-        ls -la /tmp/ci-target/release/aemon
-
-        /tmp/ci-target/release/aemon --version || true
+        ls /tmp/ci-target/release/aemon
 
         '
     - name: Package
