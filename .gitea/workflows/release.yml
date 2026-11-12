@@ -70,6 +70,7 @@ jobs:
         \ -H \"Authorization: token ${TOKEN}\" \\\n       | grep -o '\"id\":[0-9]*' | head -1 | cut -d:\
         \ -f2)\nfi\n[ -n \"$id\" ] || { echo \"could not resolve release id for ${tag}\"; exit 1; }\n\
         echo \"release id ${id}\"\n          echo \"final release id: ${id}\" >>/tmp/aemon-ci-upload.log\n\
+        echo \"upload cwd: $(pwd)\" >>/tmp/aemon-ci-upload.log\nls -la .. >>/tmp/aemon-ci-upload.log\n\
         for f in ../aemon-*.tar.gz ../aemon-*.tar.gz.sha256; do\n  [ -f \"$f\" ] || continue\n  echo \"\
         uploading $(basename \"$f\")\"\n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename\
         \ \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\n\
