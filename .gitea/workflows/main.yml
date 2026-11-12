@@ -1,0 +1,29 @@
+name: Main
+
+on:
+  "push":
+    branches: ["main"]
+
+jobs:
+  check:
+    runs-on: macos
+    steps:
+      - name: Checkout
+        env:
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/ci-runner-macos -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin git@git.example.com:cloudflavor/aemon.git
+          git fetch --depth 1 origin "$GITEA_SHA"
+          git checkout -q FETCH_HEAD
+
+      - name: Build, lint, test
+        env:
+          CARGO_TARGET_DIR: /Users/builder/aemon-ci-target
+        run: |
+          set -euo pipefail
+          echo "toolchain: $(rustc -V) · $(cargo -V)"
+          cargo build --workspace --locked
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
