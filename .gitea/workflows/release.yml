@@ -65,13 +65,9 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-    - name: Probe
-      run: 'which cargo rustc || true
+    - name: Build
+      run: 'cargo build --release
 
-        env | grep -E "CARGO|RUST|SCCACHE" || true
-
-        cargo --version || echo NO_CARGO
-
-        ls target/release/aemon 2>/dev/null || echo no-binary
+        target/release/aemon --version
 
         '
