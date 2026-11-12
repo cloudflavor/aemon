@@ -19,14 +19,10 @@ fi
 [ -n "$id" ] || { echo "release create failed:"; printf '%s\n' "$rel"; exit 1; }
 echo "release id ${id}"
 
-# drop same-named assets from previous runs of this tag
-for f in "$dist"/aemon-*; do
-  [ -f "$f" ] || continue
-  n=$(basename "$f")
-  curl -sk "${api}/releases/${id}/assets" -H "Authorization: token ${TOKEN}" \
-    | python3 -c "import sys,json; [print(a['id']) for a in json.load(sys.stdin) if a['name']=='${n}']" \
-    | while read -r a; do curl -sk -X DELETE "${api}/releases/assets/${a}" -H "Authorization: token ${TOKEN}" >/dev/null; done
-done
+# purge ALL assets on this release (retag re-runs duplicated every name)
+curl -sk "${api}/releases/${id}/assets" -H "Authorization: token ${TOKEN}" \
+  | python3 -c 'import sys,json; [print(a["id"]) for a in json.load(sys.stdin)]' \
+  | while read -r a; do curl -sk -X DELETE "${api}/releases/assets/${a}" -H "Authorization: token ${TOKEN}" >/dev/null; done
 
 for f in "$dist"/aemon-*; do
   [ -f "$f" ] || continue

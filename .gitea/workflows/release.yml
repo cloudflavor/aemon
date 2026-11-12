@@ -33,9 +33,10 @@ jobs:
         \ --version\nmkdir -p dist\ntar -C /Users/builder/aemon-ci-target/release -czf dist/aemon-${GITHUB_REF_NAME}-aarch64-apple-darwin.tar.gz\
         \ aemon\n( cd dist && shasum -a 256 aemon-*.tar.gz > aemon-aarch64-apple-darwin-checksums.txt\
         \ )\nls -la dist/\nbash \"$PWD/scripts/release-assets.sh\" dist\n# detach from the step-log pipe:\
-        \ SIGPIPE (141) kills steps that write to it late\nbash \"$PWD/scripts/changelog.sh\" \"${GITHUB_REF_NAME}\"\
-        \ > /tmp/aemon-changelog.log 2>&1 < /dev/null &\nrc_wait=0\nwait || rc_wait=$?\necho \"changelog\
-        \ rc=${rc_wait}\"\ntail -40 /tmp/aemon-changelog.log\n"
+        \ SIGPIPE (141) kills steps that write to it late\nLOGF=/tmp/aemon-changelog-${GITHUB_RUN_ID}.log\n\
+        bash \"$PWD/scripts/changelog.sh\" \"${GITHUB_REF_NAME}\" > \"$LOGF\" 2>&1 < /dev/null &\npid=$!\n\
+        rc_wait=0\nwait \"$pid\" || rc_wait=$?\necho \"changelog rc=${rc_wait} log=${LOGF}\"\ntail -40\
+        \ \"$LOGF\""
   build-linux:
     runs-on: macos
     steps:
