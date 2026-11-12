@@ -69,13 +69,3 @@ jobs:
       run: 'cargo build --release
 
         '
-    - name: Package-lite
-      run: 'set -eu
-
-        mkdir -p dist
-
-        cp target/release/aemon dist/aemon
-
-        ls -la dist
-
-        '
