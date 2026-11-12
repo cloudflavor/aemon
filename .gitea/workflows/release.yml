@@ -69,7 +69,7 @@ jobs:
       run: 'cargo build --release
 
         '
-    - name: Touch-root
-      run: 'touch marker.txt; ls marker.txt
+    - name: Touch-and-ls-root
+      run: 'touch marker.txt; ls -la | head -8
 
         '
