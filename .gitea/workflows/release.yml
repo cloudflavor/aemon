@@ -69,7 +69,13 @@ jobs:
       run: 'cargo build --release
 
         '
-    - name: Third
-      run: 'echo third-step-here
+    - name: Package
+      run: 'set -eu
+
+        mkdir -p dist
+
+        cp target/release/aemon dist/aemon
+
+        ls -la dist
 
         '
