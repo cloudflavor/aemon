@@ -38,19 +38,19 @@ jobs:
 
         cd src
 
-        out="aemon-${GITHUB_REF_NAME}-aarch64-apple-darwin.tar.gz"
+        out="dist/aemon-${GITHUB_REF_NAME}-aarch64-apple-darwin.tar.gz"
 
-        mkdir -p ../dist
+        mkdir -p dist
 
-        cp target/release/aemon ../dist/aemon
+        cp target/release/aemon dist/aemon
 
-        cp LICENSE NOTICE ../dist/
+        cp LICENSE NOTICE dist/
 
-        tar -C ../dist -czf "../$out" aemon LICENSE NOTICE
+        tar -C dist -czf "$out" aemon LICENSE NOTICE
 
-        shasum -a 256 "../$out" > "../$out.sha256"
+        shasum -a 256 "$out" > "$out.sha256"
 
-        cat "../$out.sha256"
+        ls -la dist; cat "$out.sha256"
 
         echo "STEP3 done $(date -Iseconds)" >>/tmp/aemon-ci.log
 
@@ -70,9 +70,9 @@ jobs:
         \ -H \"Authorization: token ${TOKEN}\" \\\n       | grep -o '\"id\":[0-9]*' | head -1 | cut -d:\
         \ -f2)\nfi\n[ -n \"$id\" ] || { echo \"could not resolve release id for ${tag}\"; exit 1; }\n\
         echo \"release id ${id}\"\n          echo \"final release id: ${id}\" >>/tmp/aemon-ci-upload.log\n\
-        echo \"upload cwd: $(pwd)\" >>/tmp/aemon-ci-upload.log\nls -la .. >>/tmp/aemon-ci-upload.log\n\
-        for f in ../aemon-*.tar.gz ../aemon-*.tar.gz.sha256; do\n  [ -f \"$f\" ] || continue\n  echo \"\
-        uploading $(basename \"$f\")\"\n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename\
+        echo \"upload cwd: $(pwd)\" >>/tmp/aemon-ci-upload.log\nls -la dist >>/tmp/aemon-ci-upload.log\n\
+        cd src 2>/dev/null || true\nfor f in dist/aemon-*.tar.gz dist/aemon-*.tar.gz.sha256; do\n  [ -f\
+        \ \"$f\" ] || continue\n  echo \"uploading $(basename \"$f\")\"\n  curl -sk -X POST \"${api}/releases/${id}/assets?name=$(basename\
         \ \"$f\")\" \\\n    -H \"Authorization: token ${TOKEN}\" -F \"attachment=@${f}\" >/dev/null\n\
         done\n\necho \"STEP4 upload done $(date -Iseconds)\" >>/tmp/aemon-ci-upload.log\n"
   build-linux:
