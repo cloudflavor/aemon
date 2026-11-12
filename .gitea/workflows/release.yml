@@ -69,9 +69,7 @@ jobs:
       run: 'cargo build --release
 
         '
-    - name: Copy-only
-      run: 'cp target/release/aemon /tmp/copied-binary
-
-        ls -la /tmp/copied-binary
+    - name: Exec-only
+      run: 'target/release/aemon --version
 
         '
