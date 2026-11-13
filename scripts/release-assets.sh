@@ -52,11 +52,11 @@ for a in json.load(sys.stdin):
 # (od prints one line per block; take the first 4 bytes with head -c | od.)
 for f in "$dist"/aemon-*-x86_64-unknown-linux-*.tar.gz; do
   [ -f "$f" ] || continue
-  magic=$(tar -xzOf "$f" aemon 2>/dev/null | od -An -tx1 -N4 | tr -d ' \n')
-  if [ "$magic" != "7f454c46" ]; then
-    echo "FATAL: $(basename "$f") payload magic '$magic' is not ELF — refusing to upload a non-linux binary"
-    exit 1
-  fi
+  payload=$(tar -xzOf "$f" aemon 2>/dev/null | od -An -tx1 | head -n 1 | cut -c1-12 | tr -d ' \n')
+  case "$payload" in
+    7f454c46*) : ;;
+    *) echo "FATAL: $(basename "$f") payload magic '$payload' is not ELF — refusing to upload a non-linux binary"; exit 1 ;;
+  esac
   echo "asset check: $(basename "$f") is ELF (good)"
 done
 
