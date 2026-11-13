@@ -35,17 +35,21 @@ fi
 # release; a full purge would delete the other platform's assets (they finish at
 # different times and the last writer would otherwise win with a partial set).
 ours=$(ls "$dist" | sed 's/\./\\./g' | paste -sd'|' -)
-curl -sk "${api}/releases/${id}/assets" -H "Authorization: ${PURGE_AUTH}" \
-  | OURS="$ours" python3 -c '
+# No pipes here: the runner closes the step-log pipe early and SIGPIPE (141)
+# killed this purge in earlier runs. Write to a temp file instead.
+ourlist=$(mktemp)
+curl -sk "${api}/releases/${id}/assets" -H "Authorization: ${PURGE_AUTH}" > "$ourlist.json"
+OURS="$ours" python3 -c '
 import sys, json, os, re
 ours = re.compile("^(" + os.environ["OURS"] + ")$")
-for a in json.load(sys.stdin):
+for a in json.load(open(sys.argv[1])):
     if isinstance(a.get("id"), int) and ours.match(a.get("name") or ""):
-        print(a["id"])' \
-  | while read -r a; do
-      code=$(curl -sk -o /dev/null -w '%{http_code}' -X DELETE "${api}/releases/${id}/assets/${a}" -H "Authorization: ${PURGE_AUTH}")
-      echo "deleted asset ${a}: HTTP ${code}"
-    done
+        print(a["id"])' "$ourlist.json" > "$ourlist"
+while read -r a; do
+  code=$(curl -sk -o /dev/null -w '%{http_code}' -X DELETE "${api}/releases/${id}/assets/${a}" -H "Authorization: ${PURGE_AUTH}")
+  echo "deleted asset ${a}: HTTP ${code}"
+done < "$ourlist"
+rm -f "$ourlist" "$ourlist.json"
 
 # Refuse to ship a mis-built binary: the linux job cross-compiles on macOS, and
 # a silent fallback to a host-arch artifact would label Mach-O as linux-gnu.
