@@ -59,7 +59,8 @@ for f in "$dist"/aemon-*-x86_64-unknown-linux-*.tar.gz; do
   [ -f "$f" ] || continue
   stem=$(mktemp -d)
   tar -xzf "$f" -C "$stem" aemon
-  payload=$(od -An -tx1 < "$stem/aemon" | head -n 1 | cut -c1-12 | tr -d ' \n')
+  hexdump=$(od -An -tx1 < "$stem/aemon")
+  payload=$(printf '%s\n' "$hexdump" | head -n 1 | cut -c1-12 | tr -d ' \n')
   rm -rf "$stem"
   case "$payload" in
     7f454c46*) echo "asset check: $(basename "$f") is ELF (good)" ;;
