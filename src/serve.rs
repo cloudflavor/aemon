@@ -1,68 +1,191 @@
-//! `aemon serve`: a thin JSON endpoint that runs this same binary for a client.
+//! A small JSON endpoint that executes this binary's retrieval commands.
 //!
-//! Only useful when several machines share one database. The server owns the `SQLite`
-//! file (single writer), the client forwards argv and prints what comes back.
-//!
-//!   aemon serve --bind 127.0.0.1:8099
-//!   # elsewhere: `AEMON_REMOTE=http://sf:8099` aemon search "..." --json
-//!
-//! It executes `current_exe <args>`, so there is exactly one implementation of every
-//! command — the server cannot drift from the CLI.
+//! There is no authentication: bind to loopback or a trusted network only. Workers
+//! share the listener; each request forks the CLI so HTTP and CLI behavior agree.
 
 use anyhow::{Context, Result};
+use serde::Deserialize;
+use std::io::Read;
+use std::path::Path;
 use std::process::Command;
 
-pub fn serve(bind: &str, db: Option<&std::path::Path>) -> Result<()> {
-    let server = tiny_http::Server::http(bind)
-        .map_err(|e| anyhow::anyhow!("cannot bind {bind}: {e}"))?;
-    eprintln!("aemon serve on http://{bind} (db: {})", db.map_or_else(|| "(default)".into(), |p| p.display().to_string()));
-    let exe = std::env::current_exe().context("locating own binary")?;
+/// Retrieval/reporting verbs accepted by the remote endpoint. Search may update
+/// model caches, but corpus mutations and arbitrary file output are forbidden.
+pub const READ_ONLY_COMMANDS: &[&str] = &[
+    "search", "outline", "get", "resolve", "ls", "stats", "audit", "sources", "fresh", "doctor",
+    "crawl", "help",
+];
+const MAX_BODY: u64 = 64 * 1024;
 
-    for request in server.incoming_requests() {
-        let url = request.url().to_string();
-        if url == "/health" {
+#[derive(Deserialize)]
+struct RpcRequest {
+    args: Vec<String>,
+}
+
+fn error(message: impl std::fmt::Display) -> String {
+    serde_json::json!({"error": message.to_string()}).to_string()
+}
+
+fn allowed(args: &[String]) -> bool {
+    let first = args.first().map_or("", String::as_str);
+    READ_ONLY_COMMANDS.contains(&first)
+        && (first != "crawl" || args.get(1).is_some_and(|s| s == "status"))
+        && !args.iter().any(|a| {
+            // A read-only verb must not redirect the server to another database,
+            // host, or output file. Reject both --flag VALUE and --flag=VALUE.
+            matches!(a.split('=').next(), Some("--db" | "--out" | "--remote"))
+        })
+}
+
+fn handle(exe: &Path, db: Option<&Path>, body: &str) -> (u16, String) {
+    let request = match serde_json::from_str::<RpcRequest>(body) {
+        Ok(request) if !request.args.is_empty() => request,
+        _ => return (400, error("expected {\"args\": [\"command\", ...]}")),
+    };
+    if !allowed(&request.args) {
+        return (403, error("command or options are not read-only"));
+    }
+
+    let mut cmd = Command::new(exe);
+    cmd.args(&request.args).env_remove("AEMON_REMOTE");
+    if let Some(p) = db {
+        cmd.arg("--db").arg(p);
+    }
+    match cmd.output() {
+        Ok(out) => (
+            200,
+            serde_json::json!({
+                "stdout": String::from_utf8_lossy(&out.stdout),
+                "stderr": String::from_utf8_lossy(&out.stderr),
+                "code": out.status.code().unwrap_or(1),
+            })
+            .to_string(),
+        ),
+        Err(e) => (500, error(format_args!("running aemon: {e}"))),
+    }
+}
+
+fn respond(request: tiny_http::Request, status: u16, body: String) {
+    let mut response = tiny_http::Response::from_string(body).with_status_code(status);
+    if let Ok(header) = tiny_http::Header::from_bytes(b"Content-Type", b"application/json") {
+        response.add_header(header);
+    }
+    let _ = request.respond(response);
+}
+
+fn worker(server: &tiny_http::Server, exe: &Path, db: Option<&Path>) {
+    for mut request in server.incoming_requests() {
+        if request.url() == "/health" {
             let _ = request.respond(tiny_http::Response::from_string("ok"));
             continue;
         }
-        if request.method() != &tiny_http::Method::Post || url != "/rpc" {
-            let _ = request.respond(tiny_http::Response::from_string("not found").with_status_code(404));
+        if request.method() != &tiny_http::Method::Post || request.url() != "/rpc" {
+            respond(request, 404, error("not found"));
             continue;
         }
-
-        let mut body = String::new();
-        let mut request = request;
-        if let Err(e) = std::io::Read::read_to_string(request.as_reader(), &mut body) {
-            let _ = request.respond(tiny_http::Response::from_string(format!("read error: {e}")).with_status_code(400));
-            continue;
-        }
-        let args: Vec<String> = if let Some(a) = serde_json::from_str::<serde_json::Value>(&body)
-            .ok()
-            .and_then(|v| v["args"].as_array().cloned()) { a.into_iter().filter_map(|x| x.as_str().map(str::to_string)).collect() } else {
-            let _ = request.respond(tiny_http::Response::from_string("expected {\"args\": [...]}").with_status_code(400));
-            continue;
+        let mut body = Vec::new();
+        let read = request
+            .as_reader()
+            .take(MAX_BODY + 1)
+            .read_to_end(&mut body);
+        let (status, reply) = match read {
+            Err(e) => (400, error(format_args!("reading request: {e}"))),
+            Ok(_) if body.len() as u64 > MAX_BODY => (413, error("request body too large")),
+            Ok(_) => match String::from_utf8(body) {
+                Ok(body) => handle(exe, db, &body),
+                Err(e) => (400, error(e)),
+            },
         };
-
-        let mut cmd = Command::new(&exe);
-        cmd.args(&args);
-        if let Some(p) = db {
-            cmd.arg("--db").arg(p);
-        }
-        // never let a remote caller start a server or a crawler by accident
-        let first = args.first().map_or("", String::as_str);
-        if matches!(first, "serve" | "crawl") {
-            let _ = request.respond(tiny_http::Response::from_string("forbidden").with_status_code(403));
-            continue;
-        }
-        let out = cmd.output().context("running aemon")?;
-        let reply = serde_json::json!({
-            "stdout": String::from_utf8_lossy(&out.stdout),
-            "stderr": String::from_utf8_lossy(&out.stderr),
-            "code": out.status.code().unwrap_or(1),
-        });
-        let _ = request.respond(
-            tiny_http::Response::from_string(reply.to_string())
-                .with_header(tiny_http::Header::from_bytes(&b"Content-Type"[..], &b"application/json"[..]).unwrap()),
-        );
+        respond(request, status, reply);
     }
+}
+
+pub fn serve(bind: &str, db: Option<&Path>, jobs: usize) -> Result<()> {
+    let server =
+        tiny_http::Server::http(bind).map_err(|e| anyhow::anyhow!("cannot bind {bind}: {e}"))?;
+    let workers = if jobs == 0 {
+        std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get)
+    } else {
+        jobs
+    };
+    eprintln!(
+        "aemon serve on http://{bind} (db: {}, {workers} concurrent, read-only commands)",
+        db.map_or_else(|| "(default)".into(), |p| p.display().to_string())
+    );
+    let exe = std::env::current_exe().context("locating own binary")?;
+    std::thread::scope(|scope| {
+        for _ in 1..workers {
+            scope.spawn(|| worker(&server, &exe, db));
+        }
+        worker(&server, &exe, db);
+    });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allowlist_rejects_mutations_and_writable_options() {
+        for args in [
+            vec!["rm", "demo"],
+            vec!["prune"],
+            vec!["compact"],
+            vec!["enrich"],
+            vec!["add"],
+            vec!["devdocs"],
+            vec!["crate"],
+            vec!["repo"],
+            vec!["llms"],
+            vec!["pkg"],
+            vec!["apple"],
+            vec!["serve"],
+            vec![""],
+            vec!["crawl", "run"],
+            vec!["crawl", "add"],
+            vec!["crawl", "rm"],
+            vec!["sources", "--out=/tmp/forbidden"],
+            vec!["ls", "--db", "/tmp/other"],
+            vec!["search", "--remote=ssh://other", "query"],
+        ] {
+            let args: Vec<String> = args.into_iter().map(str::to_string).collect();
+            assert!(!allowed(&args), "must reject {args:?}");
+            let (status, reply) = handle(
+                Path::new("unused"),
+                None,
+                &serde_json::json!({"args": args}).to_string(),
+            );
+            assert_eq!(status, 403);
+            assert!(serde_json::from_str::<serde_json::Value>(&reply).is_ok());
+        }
+    }
+
+    #[test]
+    fn reporting_stays_available() {
+        for args in [
+            vec!["search", "query"],
+            vec!["ls", "--json"],
+            vec!["crawl", "status", "--json"],
+        ] {
+            assert!(allowed(
+                &args.into_iter().map(str::to_string).collect::<Vec<_>>()
+            ));
+        }
+    }
+
+    #[test]
+    fn malformed_argv_is_not_silently_filtered() {
+        for body in [
+            "{}",
+            "not json",
+            r#"{"args":[]}"#,
+            r#"{"args":["ls",1]}"#,
+            r#"{"args":["bad\"verb"]}"#,
+        ] {
+            let (status, reply) = handle(Path::new("unused"), None, body);
+            assert!(status == 400 || status == 403);
+            assert!(serde_json::from_str::<serde_json::Value>(&reply).is_ok());
+        }
+    }
 }
