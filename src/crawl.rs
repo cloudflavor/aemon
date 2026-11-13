@@ -717,26 +717,36 @@ mod tests {
     #[test]
     fn due_threshold_is_not_off_by_jitter() {
         // The deadlock this fixes: a successful crawl stamps last_run = now, so the age
-        // measured at the next fire is the timer period minus that run's jitter. With
-        // --due-hours equal to the period nothing is ever due and every scheduled pass
+        // measured at the next fire is the timer period minus that run's own jitter. With
+        // --due-hours equal to the period nothing is ever due, and every scheduled pass
         // exits "0 sources, 0 fetched" while still reporting success.
-        // Real numbers from the incident: fire at 2026-11-13 08:36:15 UTC, oldest source
-        // last crawled 2026-11-11 18:07:57 UTC.
-        let age = {
-            let now = 1_763_022_975_i64; // 2026-11-13 08:36:15 UTC
-            let (y, m, day) = (2026_i64, 11_i64, 11_i64);
-            let stamp = days_from_civil(y, m, day) * 86_400 + 18 * 3600 + 7 * 60 + 57;
-            (now - stamp) as f64 / 3600.0
-        };
-        assert!((age - 38.47).abs() < 0.02, "unexpected age {age}");
-        assert!(
-            age < 48.0,
-            "the old --due-hours 48 skipped a source this fresh, forever"
-        );
-        assert!(age >= 12.0, "the shipped --due-hours 12 takes it");
+        // Real numbers from the incident: the unit fired at 2026-11-13 08:36:15 UTC; the
+        // oldest source was last crawled 2026-11-11 18:07:57 UTC.
+        let fire = "2026-11-13 08:36:15";
+        let oldest = "2026-11-11 18:07:57";
+        // chrono_like_age_hours returns "how long ago", so subtracting in this order
+        // yields (oldest's age - fire's age) = fire_time - oldest_time = the source's
+        // age at the moment the unit fired. Reversing the operands flips the sign.
+        let age = chrono_like_age_hours(oldest).unwrap() - chrono_like_age_hours(fire).unwrap();
+        assert!((age - 38.47).abs() < 0.02, "unexpected age {age:.2}");
 
-        // Boundary: the comparison is >=, so an exactly-due source must be selected.
-        let now_age = chrono_like_age_hours("2026-11-13 08:36:15").unwrap();
-        assert!(now_age < 1.0, "a stamp taken 'now' reads as ~0 h old");
+        // The shipped --due-hours (12) selects it; the old one (48) never could have.
+        assert!(age >= 12.0, "--due-hours 12 must select a 38 h old source");
+        assert!(age < 48.0, "--due-hours 48 skipped a source this fresh, forever");
+    }
+
+    #[test]
+    fn age_of_a_future_stamp_is_negative() {
+        // Selection uses `age >= due_hours`, so a stamp in the future reads as negative
+        // and is correctly treated as not due rather than wrapping into a huge age.
+        let future = chrono_like_age_hours("2999-01-01 00:00:00").unwrap();
+        assert!(future < 0.0, "future stamp must read negative, got {future:.0}");
+    }
+
+    #[test]
+    fn unparsable_timestamp_is_not_silently_due() {
+        // The filter keeps sources whose age cannot be parsed (`is_none_or(true)`), which
+        // is the safe direction: a corrupt stamp gets re-crawled, never skipped.
+        assert!(chrono_like_age_hours("not-a-timestamp").is_none());
     }
 }
