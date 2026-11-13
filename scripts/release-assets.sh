@@ -49,7 +49,7 @@ for a in json.load(sys.stdin):
 
 # Refuse to ship a mis-built binary: the linux job cross-compiles on macOS, and
 # a silent fallback to a host-arch artifact would label Mach-O as linux-gnu.
-for f in "$dist"/aemon-*-x86_64-unknown-linux-gnu.tar.gz; do
+for f in "$dist"/aemon-*-x86_64-unknown-linux-*.tar.gz; do
   [ -f "$f" ] || continue
   payload=$(tar -xzOf "$f" aemon 2>/dev/null | od -An -tx1 | head -n 1 | cut -c1-12 | tr -d ' ')
   case "$payload" in
