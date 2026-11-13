@@ -70,7 +70,7 @@ jobs:
 
         export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="zig cc -target x86_64-linux-gnu"
 
-        export CC_x86_64_unknown_linux_gnu="zig cc -target x86_64-linux-gnu"
+        export CC_x86_64_unknown_linux_gnu="zig cc --target=x86_64-linux-gnu.2.17"
 
         export AR_x86_64_unknown_linux_gnu="zig ar"
 
