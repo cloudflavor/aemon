@@ -124,7 +124,7 @@ mod tests {
         assert!(token.accepts(&format!("Bearer {SECRET}")));
         assert!(token.accepts(&format!("bearer {SECRET}")));
         for header in [
-            "".to_string(),
+            String::new(),
             format!("Basic {SECRET}"),
             format!("Bearer {SECRET}x"),
             format!("Bearer x{}", &SECRET[1..]),
