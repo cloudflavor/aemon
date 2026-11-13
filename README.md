@@ -45,11 +45,15 @@ the model is spent when you ask a question; the crawler runs on a timer.
   re-walking the top of the site.
 
 Scheduling is in `deploy/`: `aemon-crawl.service`
-(`crawl run --due-hours 48 --all-due --max-pages 400`, oneshot, `Nice=10`, idle IO) and
-`aemon-crawl.timer` (every other calendar day at 09:17 ± 30 min). `--all-due` matters: with
+(`crawl run --due-hours 12 --all-due --max-pages 400`, oneshot, `Nice=10`, idle IO) and
+`aemon-crawl.timer` (daily at 09:17 ± 30 min). `--all-due` matters: with
 a fixed `--limit-sources` a 20-source list took a week to cycle, so "every 48 hours" was
-only a floor. `--due-hours 48` is still enforced inside the crawler, so a duplicated or
-manual run does nothing. Enable with
+only a floor. `--due-hours` is enforced inside the crawler, so a duplicated or manual run
+does nothing — but it must stay **strictly below the timer's period**. A successful crawl
+stamps `last_run = now`, so when `--due-hours` equals the period every fire finds sources
+only as old as the period minus that run's jitter, nothing clears the threshold, and the
+pass exits `0 sources, 0 fetched` in milliseconds while looking green. The shipped pair is
+daily + 12 h, which refreshes each source at most once a day. Enable with
 `systemctl --user link $PWD/deploy/*.service $PWD/deploy/*.timer && systemctl --user enable --now aemon-crawl.timer`.
 
 ## The decider (`--auto`)

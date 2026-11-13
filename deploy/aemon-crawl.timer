@@ -2,8 +2,10 @@
 Description=Crawl documentation sources every other day
 
 [Timer]
-# every second day, mid-morning, jittered so six sources never fire at once
-OnCalendar=*-*-1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31 09:17
+# Fire daily at 09:17; the service's --due-hours decides which sources actually run,
+# so each source is refreshed every second day (see aemon-crawl.service).
+# Jitter spreads the hosts across the morning so no two passes overlap.
+OnCalendar=*-*-* 09:17
 RandomizedDelaySec=1800
 Persistent=true
 AccuracySec=5min

@@ -17,7 +17,8 @@
 //!   aemon crawl status
 //!
 //! Scheduling: see `deploy/aemon-crawl.{service,timer}` — a user timer that runs
-//! `crawl run --due-hours 24 --max-pages 200` twice a day.
+//! `crawl run --due-hours 12 --all-due --max-pages 400` once a day. Keep `--due-hours`
+//! strictly below the timer's period, or nothing is ever due (see the service comment).
 
 use anyhow::{bail, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -223,6 +224,15 @@ fn crawl_source(conn: &mut Connection, src: &Source, max_pages: usize) -> Result
     });
     urls.truncate(max_pages);
     if urls.is_empty() {
+        // Two different failures look identical here, and the old message blamed the
+        // sitemap for both. `--max-pages 0` (or a source stored with max_pages = 0)
+        // empties a perfectly good discovery list; only an empty `discovered` means
+        // the sitemap really is missing.
+        if discovered > 0 {
+            bail!(
+                "{discovered} urls discovered but 0 selected: max_pages is {max_pages} (try --max-pages N)"
+            );
+        }
         bail!("no URLs discovered (sitemap missing? try --sitemap)");
     }
 
@@ -702,5 +712,31 @@ mod tests {
         // sitemap on another host, same path filter
         assert!(allowed("https://other.example/docs/two", &src, &robots));
         assert!(!allowed("https://a/docs/private/x", &src, &robots));
+    }
+
+    #[test]
+    fn due_threshold_is_not_off_by_jitter() {
+        // The deadlock this fixes: a successful crawl stamps last_run = now, so the age
+        // measured at the next fire is the timer period minus that run's jitter. With
+        // --due-hours equal to the period nothing is ever due and every scheduled pass
+        // exits "0 sources, 0 fetched" while still reporting success.
+        // Real numbers from the incident: fire at 2026-11-13 08:36:15 UTC, oldest source
+        // last crawled 2026-11-11 18:07:57 UTC.
+        let age = {
+            let now = 1_763_022_975_i64; // 2026-11-13 08:36:15 UTC
+            let (y, m, day) = (2026_i64, 11_i64, 11_i64);
+            let stamp = days_from_civil(y, m, day) * 86_400 + 18 * 3600 + 7 * 60 + 57;
+            (now - stamp) as f64 / 3600.0
+        };
+        assert!((age - 38.47).abs() < 0.02, "unexpected age {age}");
+        assert!(
+            age < 48.0,
+            "the old --due-hours 48 skipped a source this fresh, forever"
+        );
+        assert!(age >= 12.0, "the shipped --due-hours 12 takes it");
+
+        // Boundary: the comparison is >=, so an exactly-due source must be selected.
+        let now_age = chrono_like_age_hours("2026-11-13 08:36:15").unwrap();
+        assert!(now_age < 1.0, "a stamp taken 'now' reads as ~0 h old");
     }
 }

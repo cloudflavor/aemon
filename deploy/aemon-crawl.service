@@ -9,7 +9,13 @@ Type=oneshot
 # No model, no tokens: HTTP + html2text + SQLite only.
 # Politeness: identifies itself as cloudflavor-io-docs-crawl/0.1, honours robots.txt
 # (longest-match Allow/Disallow, Crawl-delay), one request at a time per host.
-ExecStart=%h/.local/bin/aemon crawl run --due-hours 48 --all-due --max-pages 400
+# --due-hours must stay strictly below the timer's period (24 h). A source is due
+# when its age >= due-hours, and a successful crawl resets last_run to now, so with
+# due-hours == period every fire found sources ~23.5 h old (period minus jitter),
+# nothing ever met the threshold, and each pass exited "0 sources" in milliseconds.
+# 12 leaves margin for jitter and a slow previous pass while still refreshing each
+# source at most once a day.
+ExecStart=%h/.local/bin/aemon crawl run --due-hours 12 --all-due --max-pages 400
 Nice=10
 IOSchedulingClass=idle
 TimeoutStartSec=4h
