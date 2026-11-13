@@ -47,6 +47,11 @@ look redundant but are not — they each encode a failed run.
   Mac is off-LAN, long CI jobs may drop on connection changes; don't interpret
   that as a code failure.
 
+For pre-checkout storage failures, read `docs/CI-STORAGE.md`. The version-controlled
+mount helper and its offline CI tests live in `scripts/ci/`. Recover registered
+external storage without formatting images, creating internal fallback directories,
+or changing/restarting runner infrastructure.
+
 ## Service boundaries (documentation service)
 
 - The populated corpus lives on the corpus host at `~/.local/share/aemon/aemon.db`

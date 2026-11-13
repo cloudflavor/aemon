@@ -26,6 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "toolchain: $(rustc -V) · $(cargo -V)"
+          python3 scripts/ci/test_mount_xcode_storage.py
           cargo build --workspace --locked
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked
