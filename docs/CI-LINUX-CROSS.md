@@ -58,6 +58,23 @@ on the runner is needed to delete assets created by *other* runs.
 - Commit subjects go through a temp file, never a pipe/heredoc stdin (the v0.3.0
   body was empty for exactly this reason).
 
+## Retry an existing release without moving its tag
+
+The release workflow accepts manual inputs `tag` (an existing tag) and `platform`
+(`all`, `macos`, or `linux`). Run the current workflow from `main` while checking
+out the immutable tagged source. For a failed macOS publish after Linux succeeded:
+
+```sh
+tea actions workflows dispatch release.yml --repo cloudflavor/aemon \
+  --ref main --input tag=v0.4.0 --input platform=macos
+```
+
+Only retry the failed platform; this avoids replacing successful assets from the
+other job. The selected tag is passed to artifact naming and publication scripts.
+The macOS binary's version check uses `--remote local` so a runner owner's default
+remote cannot redirect it or require remote credentials. Never weaken HTTP auth or
+change the owner's client configuration to make a packaging check pass.
+
 ## Retag hygiene
 
 Force-moving `v0.3.0` re-runs the release and duplicates everything. After a
