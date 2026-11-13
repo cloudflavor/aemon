@@ -53,15 +53,17 @@ rm -f "$ourlist" "$ourlist.json"
 
 # Refuse to ship a mis-built binary: the linux job cross-compiles on macOS, and
 # a silent fallback to a host-arch artifact would label Mach-O as linux-gnu.
-# (od prints one line per block; take the first 4 bytes with head -c | od.)
+# (Standalone commands only — pipes into od/head get SIGPIPE'd by the runner.)
 for f in "$dist"/aemon-*-x86_64-unknown-linux-*.tar.gz; do
   [ -f "$f" ] || continue
-  payload=$(tar -xzOf "$f" aemon 2>/dev/null | od -An -tx1 | head -n 1 | cut -c1-12 | tr -d ' \n')
+  stem=$(mktemp -d)
+  tar -xzf "$f" -C "$stem" aemon
+  payload=$(od -An -tx1 < "$stem/aemon" | head -n 1 | cut -c1-12 | tr -d ' \n')
+  rm -rf "$stem"
   case "$payload" in
-    7f454c46*) : ;;
+    7f454c46*) echo "asset check: $(basename "$f") is ELF (good)" ;;
     *) echo "FATAL: $(basename "$f") payload magic '$payload' is not ELF — refusing to upload a non-linux binary"; exit 1 ;;
   esac
-  echo "asset check: $(basename "$f") is ELF (good)"
 done
 
 for f in "$dist"/aemon-*; do
