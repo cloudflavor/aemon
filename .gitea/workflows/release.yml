@@ -66,11 +66,15 @@ jobs:
 
         command -v zig || { echo "zig not found on runner; cannot cross-compile linux-gnu"; exit 1; }
 
+        printf "#!/bin/sh\nexec zig cc --target=x86_64-linux-gnu.2.17 \"$@\"\n" > "$HOME/aemon-ci-zigcc.sh"
+
+        chmod +x "$HOME/aemon-ci-zigcc.sh"
+
         rustup target add x86_64-unknown-linux-gnu
 
-        export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="zig cc -target x86_64-linux-gnu"
+        export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$HOME/aemon-ci-zigcc.sh"
 
-        export CC_x86_64_unknown_linux_gnu="zig cc --target=x86_64-linux-gnu.2.17"
+        export CC_x86_64_unknown_linux_gnu="$HOME/aemon-ci-zigcc.sh"
 
         export AR_x86_64_unknown_linux_gnu="zig ar"
 
