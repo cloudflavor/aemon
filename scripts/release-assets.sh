@@ -35,22 +35,35 @@ fi
 # Purge only the assets THIS platform is about to upload. Both jobs share one
 # release; a full purge would delete the other platform's assets (they finish at
 # different times and the last writer would otherwise win with a partial set).
-ours=$(ls "$dist" | sed 's/\./\\./g' | paste -sd'|' -)
-# No pipes here: the runner closes the step-log pipe early and SIGPIPE (141)
-# killed this purge in earlier runs. Write to a temp file instead.
-ourlist=$(mktemp)
-curl -sk "${api}/releases/${id}/assets" -H "Authorization: ${PURGE_AUTH}" > "$ourlist.json"
-OURS="$ours" python3 -c '
+# No command substitution or pipes anywhere in this block: the runner's log
+# pipe closes early and SIGPIPE (141) killed `$(ls | sed | paste)` runs.
+oursfile=$(mktemp)
+
+python3 - "$dist" > "$oursfile" <<'PY'
+import os, re, sys
+d = sys.argv[1]
+print('|'.join(re.escape(n) for n in sorted(os.listdir(d)) if n.startswith('aemon')))
+PY
+
+assetsjson=$(mktemp)
+
+curl -sk "${api}/releases/${id}/assets" -H "Authorization: ${PURGE_AUTH}" > "$assetsjson"
+
+matchlist=$(mktemp)
+
+OURS="$(cat "$oursfile")" python3 -c '
 import sys, json, os, re
 ours = re.compile("^(" + os.environ["OURS"] + ")$")
 for a in json.load(open(sys.argv[1])):
     if isinstance(a.get("id"), int) and ours.match(a.get("name") or ""):
-        print(a["id"])' "$ourlist.json" > "$ourlist"
+        print(a["id"])' "$assetsjson" > "$matchlist"
+
 while read -r a; do
   code=$(curl -sk -o /dev/null -w '%{http_code}' -X DELETE "${api}/releases/${id}/assets/${a}" -H "Authorization: ${PURGE_AUTH}")
   echo "deleted asset ${a}: HTTP ${code}"
-done < "$ourlist"
-rm -f "$ourlist" "$ourlist.json"
+done < "$matchlist"
+
+rm -f "$oursfile" "$assetsjson" "$matchlist"
 
 # Refuse to ship a mis-built binary: the linux job cross-compiles on macOS, and
 # a silent fallback to a host-arch artifact would label Mach-O as linux-gnu.
@@ -59,8 +72,7 @@ for f in "$dist"/aemon-*-x86_64-unknown-linux-*.tar.gz; do
   [ -f "$f" ] || continue
   stem=$(mktemp -d)
   tar -xzf "$f" -C "$stem" aemon
-  hexdump=$(od -An -tx1 < "$stem/aemon")
-  payload=$(printf '%s\n' "$hexdump" | head -n 1 | cut -c1-12 | tr -d ' \n')
+  payload=$(python3 -c 'import sys; print(open(sys.argv[1],"rb").read(4).hex())' "$stem/aemon")
   rm -rf "$stem"
   case "$payload" in
     7f454c46*) echo "asset check: $(basename "$f") is ELF (good)" ;;
