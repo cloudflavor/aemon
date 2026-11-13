@@ -71,8 +71,12 @@ fn config_path() -> Option<PathBuf> {
 }
 
 fn load_config() -> ModelConfig {
-    let Some(path) = config_path() else { return ModelConfig::default() };
-    let Ok(text) = std::fs::read_to_string(&path) else { return ModelConfig::default() };
+    let Some(path) = config_path() else {
+        return ModelConfig::default();
+    };
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return ModelConfig::default();
+    };
     toml::from_str(&text).unwrap_or_default()
 }
 
@@ -153,11 +157,8 @@ impl Provider {
             "llama" => vec![Provider::llama(rest.map(str::to_string), &cfg)],
             "strata" => vec![Provider::strata(rest.map(str::to_string), &cfg)],
             "openai" => {
-                let rest = rest.context("use --provider openai:<base-url[:model]>")?;
-                let (base, model) = match rest.rsplit_once('/') {
-                    Some((b, m)) if m.contains('-') || m.contains('.') => (b.to_string(), m.to_string()),
-                    _ => (rest.to_string(), String::new()),
-                };
+                let rest = rest.context("use --provider openai:<base-url>[/model-name]")?;
+                let (base, model) = split_openai_spec(rest);
                 let model = if model.is_empty() {
                     env("OPENAI_MODEL").unwrap_or_else(|| "gpt-4o-mini".into())
                 } else {
@@ -214,7 +215,10 @@ impl Provider {
             .or_else(|| section.and_then(|s| s.base_url.clone()))
             .or_else(|| cfg.base_url.clone())
             .unwrap_or_else(|| default_base.to_string());
-        let base = base.trim_end_matches('/').trim_end_matches("/v1").to_string();
+        let base = base
+            .trim_end_matches('/')
+            .trim_end_matches("/v1")
+            .to_string();
 
         let env_key = match kind.as_str() {
             "ollama" => env("OLLAMA_API_KEY"),
@@ -244,7 +248,12 @@ impl Provider {
                 _ => "gpt-4o-mini".into(),
             });
 
-        Provider { name: kind, base, key, model }
+        Provider {
+            name: kind,
+            base,
+            key,
+            model,
+        }
     }
 
     /// Provider for a role (`decider`, `rerank`, `enrich`, `judge`), falling back to the
@@ -385,7 +394,11 @@ impl Provider {
             let v: serde_json::Value = serde_json::from_str(&text)
                 .with_context(|| format!("parsing response: {}", truncate(&text, 200)))?;
             let msg = &v["choices"][0]["message"];
-            let content = msg["content"].as_str().unwrap_or_default().trim().to_string();
+            let content = msg["content"]
+                .as_str()
+                .unwrap_or_default()
+                .trim()
+                .to_string();
             if !content.is_empty() {
                 return Ok(content);
             }
@@ -421,9 +434,13 @@ fn key_from(cfg: &ModelConfig, section: Option<&ProviderSection>) -> Option<Stri
 /// Configured models and roles, for `aemon models`. Never includes key material.
 pub fn listing() -> Vec<serde_json::Value> {
     let cfg = load_config();
-    let mut roles_by_model: std::collections::BTreeMap<String, Vec<String>> = std::collections::BTreeMap::default();
+    let mut roles_by_model: std::collections::BTreeMap<String, Vec<String>> =
+        std::collections::BTreeMap::default();
     for (role, model) in &cfg.roles {
-        roles_by_model.entry(model.clone()).or_default().push(role.clone());
+        roles_by_model
+            .entry(model.clone())
+            .or_default()
+            .push(role.clone());
     }
     cfg.models
         .iter()
@@ -504,5 +521,64 @@ impl Provider {
 impl std::fmt::Display for Provider {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}:{}", self.name, self.model)
+    }
+}
+
+/// Preserve the existing `/model-name` suffix syntax without mistaking a bare
+/// dotted hostname or IP address for a model name at the scheme's last slash.
+fn split_openai_spec(rest: &str) -> (String, String) {
+    let scheme_end = rest.find("://").map_or(0, |i| i + 3);
+    match rest.rsplit_once('/') {
+        Some((base, model))
+            if base.len() >= scheme_end && (model.contains('-') || model.contains('.')) =>
+        {
+            (base.to_string(), model.to_string())
+        }
+        _ => (rest.to_string(), String::new()),
+    }
+}
+
+#[cfg(test)]
+mod spec_tests {
+    use super::split_openai_spec;
+
+    #[test]
+    fn a_bare_url_keeps_its_authority() {
+        assert_eq!(
+            split_openai_spec("http://127.0.0.1:8099"),
+            ("http://127.0.0.1:8099".into(), String::new())
+        );
+        assert_eq!(
+            split_openai_spec("https://api.internal/v1"),
+            ("https://api.internal/v1".into(), String::new())
+        );
+    }
+
+    #[test]
+    fn a_model_suffix_is_split_off_a_url() {
+        assert_eq!(
+            split_openai_spec("http://127.0.0.1:8099/qwen3-32b"),
+            ("http://127.0.0.1:8099".into(), "qwen3-32b".into())
+        );
+        assert_eq!(
+            split_openai_spec("https://host.example/v1/llama-3.3"),
+            ("https://host.example/v1".into(), "llama-3.3".into())
+        );
+    }
+
+    #[test]
+    fn a_port_is_never_mistaken_for_a_model() {
+        assert_eq!(
+            split_openai_spec("http://host:8099/path"),
+            ("http://host:8099/path".into(), String::new())
+        );
+    }
+
+    #[test]
+    fn the_legacy_host_path_model_form_still_works() {
+        assert_eq!(
+            split_openai_spec("api.openai.com/gpt-4o-mini"),
+            ("api.openai.com".into(), "gpt-4o-mini".into())
+        );
     }
 }
