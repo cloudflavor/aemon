@@ -47,6 +47,17 @@ for a in json.load(sys.stdin):
       echo "deleted asset ${a}: HTTP ${code}"
     done
 
+# Refuse to ship a mis-built binary: the linux job cross-compiles on macOS, and
+# a silent fallback to a host-arch artifact would label Mach-O as linux-gnu.
+for f in "$dist"/aemon-*-x86_64-unknown-linux-gnu.tar.gz; do
+  [ -f "$f" ] || continue
+  payload=$(tar -xzOf "$f" aemon 2>/dev/null | head -c 4 | od -An -tx1 | tr -d ' \n')
+  case "$payload" in
+    7f454c46) echo "asset check: $(basename "$f") is ELF (good)" ;;
+    *) echo "FATAL: $(basename "$f") payload magic '$payload' is not ELF — refusing to upload a non-linux binary"; exit 1 ;;
+  esac
+done
+
 for f in "$dist"/aemon-*; do
   [ -f "$f" ] || continue
   echo "uploading $(basename "$f")"
