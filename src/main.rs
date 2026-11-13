@@ -24,20 +24,21 @@
 //!   aemon audit                                 # is the corpus good for an LLM?
 
 mod apple;
-mod crawl;
+mod auth;
 mod crate_docs;
+mod crawl;
 mod decide;
-mod remote;
-mod repo;
-mod serve;
-mod web;
 mod devdocs;
 mod ingest;
 mod migrations;
 mod model;
+mod remote;
+mod repo;
+mod serve;
 mod sources;
 mod store;
 mod text;
+mod web;
 
 use anyhow::{bail, Result};
 use clap::{Parser, Subcommand};
@@ -46,7 +47,11 @@ use std::fmt::Write;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
-#[command(name = "aemon", version, about = "Local documentation corpus with SQLite/FTS5 retrieval")]
+#[command(
+    name = "aemon",
+    version,
+    about = "Local documentation corpus with SQLite/FTS5 retrieval"
+)]
 struct Cli {
     /// Database path (default: ~/.local/share/aemon/aemon.db)
     #[arg(long, global = true)]
@@ -123,6 +128,12 @@ enum Cmd {
     Serve {
         #[arg(long, default_value_t = "127.0.0.1:8099".to_string())]
         bind: String,
+        /// Requests handled at once (0 = one per CPU)
+        #[arg(long, default_value_t = 4)]
+        jobs: usize,
+        /// Print the read-only allow-list and exit; do not bind a port
+        #[arg(long)]
+        json: bool,
     },
     /// How this corpus is rebuilt from source (what we publish instead of the text)
     Sources {
@@ -214,6 +225,10 @@ enum Cmd {
         /// Let a decision model choose library, index, expansion and rerank
         #[arg(long)]
         auto: bool,
+        /// Model spec for the routing step, overriding the `decider` role. Lets a
+        /// caller (or a test) pin the decider without editing model.toml.
+        #[arg(long, value_name = "SPEC")]
+        decider: Option<String>,
         /// JSON output
         #[arg(long)]
         json: bool,
@@ -271,6 +286,12 @@ enum Cmd {
         auto: bool,
         #[arg(long, default_value_t = "auto".to_string())]
         provider: String,
+        /// Override the routing model without changing the configured role
+        #[arg(long, value_name = "SPEC")]
+        decider: Option<String>,
+        /// Ignore cached model decisions and query variants
+        #[arg(long)]
+        no_cache: bool,
         #[arg(long)]
         json: bool,
     },
@@ -283,6 +304,19 @@ enum Cmd {
         /// Print only the matched chunk, not the surrounding section
         #[arg(long)]
         no_expand: bool,
+        /// Machine-readable output: body plus corpus freshness as fields
+        #[arg(long)]
+        json: bool,
+    },
+    /// How current is a library? Staleness of the corpus behind it
+    Fresh {
+        /// Library or corpus name, e.g. axum or postgresql~16
+        target: String,
+        #[arg(long)]
+        json: bool,
+        /// Exit 5 when the snapshot is stale (a scriptable freshness gate)
+        #[arg(long)]
+        check: bool,
     },
     /// Classify chunks and delete navigation / boilerplate
     Prune {
@@ -318,11 +352,17 @@ enum Cmd {
         vacuum: bool,
     },
     /// List ingested corpora
-    Ls,
+    Ls {
+        #[arg(long)]
+        json: bool,
+    },
     /// Remove a corpus from the database
     Rm { name: String },
     /// Database location and totals
-    Stats,
+    Stats {
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -350,7 +390,10 @@ enum CrawlCmd {
     /// Drop a source (keeps already-ingested pages)
     Rm { name: String },
     /// Source list with the last run
-    Status,
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
     /// Crawl due sources
     Run {
         #[arg(long)]
@@ -415,7 +458,9 @@ fn main() -> Result<()> {
     // Remote mode: forward the command line to the machine that owns the database.
     // `--remote ssh://sf` or AEMON_REMOTE, so the Mac only ever runs the client.
     let mut argv: Vec<String> = std::env::args().skip(1).collect();
-    let mut remote_spec = std::env::var("AEMON_REMOTE").ok().filter(|s| remote::looks_remote(s));
+    let mut remote_spec = std::env::var("AEMON_REMOTE")
+        .ok()
+        .filter(|s| remote::looks_remote(s));
     let mut i = 0;
     while i < argv.len() {
         if argv[i] == "--remote" && i + 1 < argv.len() {
@@ -489,7 +534,9 @@ fn main() -> Result<()> {
         Cmd::Models { json } => {
             let rows = model::listing();
             if json {
-                println!("{}", serde_json::to_string_pretty(&rows)?);
+                // Envelope only: `models` reports which provider is configured and
+                // whether a key is *set* — never the key itself.
+                emit_envelope("models", &db_path, &serde_json::json!({"models": rows}));
             } else if rows.is_empty() {
                 println!("no [models.*] configured in {}", model::describe_config());
             } else {
@@ -505,10 +552,18 @@ fn main() -> Result<()> {
                         r["model"].as_str().unwrap_or("-"),
                         r["base_url"].as_str().unwrap_or("-"),
                         r["key"].as_str().unwrap_or("-"),
-                        if r["reachable"].as_bool().unwrap_or(false) { "yes" } else { "no" },
+                        if r["reachable"].as_bool().unwrap_or(false) {
+                            "yes"
+                        } else {
+                            "no"
+                        },
                         r["roles"]
                             .as_array()
-                            .map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(","))
+                            .map(|a| a
+                                .iter()
+                                .filter_map(|x| x.as_str())
+                                .collect::<Vec<_>>()
+                                .join(","))
                             .unwrap_or_default()
                     );
                 }
@@ -518,7 +573,10 @@ fn main() -> Result<()> {
             println!("db            {}", db_path.display());
             println!(
                 "db size       {}",
-                std::fs::metadata(&db_path).map_or_else(|_| "missing".into(), |m| format!("{:.1} GB", m.len() as f64 / 1e9))
+                std::fs::metadata(&db_path).map_or_else(
+                    |_| "missing".into(),
+                    |m| format!("{:.1} GB", m.len() as f64 / 1e9)
+                )
             );
             println!("corpora       {}", store::list_docs(&conn)?.len());
             println!("model config  {}", model::describe_config());
@@ -531,14 +589,36 @@ fn main() -> Result<()> {
                 Err(e) => println!("provider      unavailable: {e}"),
             }
             let stack = load_stack();
-            println!("stack         {}", if stack.is_empty() { "-".into() } else { stack.join(",") });
+            println!(
+                "stack         {}",
+                if stack.is_empty() {
+                    "-".into()
+                } else {
+                    stack.join(",")
+                }
+            );
             println!(
                 "remote        {}",
                 std::env::var("AEMON_REMOTE").unwrap_or_else(|_| "(in-process)".into())
             );
         }
-        Cmd::Serve { bind } => serve::serve(&bind, Some(&db_path))?,
-        
+        Cmd::Serve { bind, jobs, json } => {
+            if json {
+                emit_envelope(
+                    "serve",
+                    &db_path,
+                    &serde_json::json!({
+                        "bind": bind,
+                        "jobs": jobs,
+                        "read_only_commands": serve::READ_ONLY_COMMANDS,
+                        "authentication": { "required": true, "scheme": "bearer" },
+                    }),
+                );
+            } else {
+                serve::serve(&bind, Some(&db_path), jobs)?;
+            }
+        }
+
         Cmd::Sources {
             format,
             redistributable_only,
@@ -550,10 +630,27 @@ fn main() -> Result<()> {
                     let l = r.license.as_deref().unwrap_or("");
                     matches!(
                         l.to_ascii_lowercase().as_str(),
-                        "mit" | "bsd" | "apache-2.0" | "cc-by" | "cc-by-4.0" | "cc-by-sa"
-                            | "cc-by-sa-4.0" | "isc" | "vim" | "unlicense"
+                        "mit"
+                            | "bsd"
+                            | "apache-2.0"
+                            | "cc-by"
+                            | "cc-by-4.0"
+                            | "cc-by-sa"
+                            | "cc-by-sa-4.0"
+                            | "isc"
+                            | "vim"
+                            | "unlicense"
                     )
                 });
+            }
+            if format == "json" && out.is_none() {
+                // Same envelope as every other --json verb, so a caller has one contract.
+                emit_envelope(
+                    "sources",
+                    &db_path,
+                    &serde_json::json!({"recipes": serde_json::from_str::<serde_json::Value>(&sources::to_json(&recipes))?}),
+                );
+                return Ok(());
             }
             let text = match format.as_str() {
                 "json" => sources::to_json(&recipes),
@@ -594,8 +691,34 @@ fn main() -> Result<()> {
                 crawl::remove(&conn, &name)?;
                 println!("removed {name}");
             }
-            CrawlCmd::Status => {
+            CrawlCmd::Status { json } => {
                 let rows = crawl::status(&conn)?;
+                if json {
+                    // last_status is deliberately included: it is where a failing source
+                    // reports its error, and the due-window deadlock was invisible for two
+                    // days precisely because a no-op pass looked identical to a healthy one.
+                    let items: Vec<serde_json::Value> = rows
+                        .iter()
+                        .map(|(name, base, last, seen, fetched, changed)| {
+                            serde_json::json!({
+                                "source": name,
+                                "base_url": base,
+                                "last_run": last,
+                                "last_status": crawl::last_status(&conn, name).ok().flatten(),
+                                "age_hours": last.as_deref().and_then(crawl::age_hours_from_stamp),
+                                "discovered": seen,
+                                "fetched": fetched,
+                                "changed": changed,
+                            })
+                        })
+                        .collect();
+                    emit_envelope(
+                        "crawl status",
+                        &db_path,
+                        &serde_json::json!({"sources": items}),
+                    );
+                    return Ok(());
+                }
                 if rows.is_empty() {
                     println!("no crawl sources");
                 }
@@ -706,7 +829,11 @@ fn main() -> Result<()> {
                 let stack = load_stack();
                 let plan = decide::plan(&p, &query, &catalog, &stack)?;
                 if json {
-                    println!("{}", serde_json::to_string_pretty(&plan)?);
+                    emit_envelope(
+                        "resolve",
+                        &db_path,
+                        &serde_json::json!({"query": query, "plan": plan}),
+                    );
                     return Ok(());
                 }
                 if plan.libraries.is_empty() {
@@ -720,7 +847,11 @@ fn main() -> Result<()> {
             }
             let hits = store::resolve_library(&conn, &query, limit)?;
             if json {
-                println!("{}", serde_json::to_string_pretty(&hits)?);
+                emit_envelope(
+                    "resolve",
+                    &db_path,
+                    &serde_json::json!({"query": query, "libraries": hits}),
+                );
                 return Ok(());
             }
             if hits.is_empty() {
@@ -749,6 +880,7 @@ fn main() -> Result<()> {
             candidates,
             rerank,
             auto,
+            decider,
             json,
             md,
             budget,
@@ -770,16 +902,32 @@ fn main() -> Result<()> {
                     candidates,
                     rerank,
                     auto,
+                    decider,
                     no_cache,
+                    emit_gap: true,
                 },
             )?;
-            if hits.is_empty() {
-                // exit 2, not 0: a client over ssh/http needs to tell "nothing found"
-                // from "found nothing useful and said so on stderr"
+            if json {
+                // The envelope carries gap rows and freshness inside `result`, so a
+                // structured caller never has to parse stderr.
+                emit_envelope(
+                    "search",
+                    &db_path,
+                    &serde_json::json!({"query": query, "hits": hits}),
+                );
+                // Same exit code as prose mode: 2 means nothing usable came back.
+                // Gap rows are not hits, so they do not count as a success.
+                if hits.iter().all(|h| h.kind == "gap") {
+                    std::process::exit(2);
+                }
+                return Ok(());
+            }
+            if hits.iter().all(|h| h.kind == "gap") {
+                // Gap rows alone do not count as usable documentation.
                 eprintln!("no hits for {query:?}");
                 std::process::exit(2);
             }
-            print_hits(&conn, &hits, json, md, budget, no_expand)?;
+            print_hits(&conn, &hits, md, budget, no_expand)?;
         }
         Cmd::Enrich {
             doc,
@@ -789,7 +937,16 @@ fn main() -> Result<()> {
             jobs,
             dry_run,
             allow_cloud,
-        } => enrich_cmd(&mut conn, doc, all, limit, &provider, jobs, dry_run, allow_cloud)?,
+        } => enrich_cmd(
+            &mut conn,
+            doc,
+            all,
+            limit,
+            &provider,
+            jobs,
+            dry_run,
+            allow_cloud,
+        )?,
         Cmd::Outline {
             query,
             doc,
@@ -798,6 +955,8 @@ fn main() -> Result<()> {
             version,
             auto,
             provider,
+            decider,
+            no_cache,
             json,
         } => {
             let (doc, library) = normalise_doc_library(doc, library);
@@ -814,11 +973,20 @@ fn main() -> Result<()> {
                     candidates: 40,
                     rerank: auto.then(|| provider.clone()),
                     auto,
-                    no_cache: false,
+                    decider,
+                    no_cache,
+                    emit_gap: false,
                 },
             )?;
             if json {
-                println!("{}", serde_json::to_string_pretty(&hits)?);
+                emit_envelope(
+                    "outline",
+                    &db_path,
+                    &serde_json::json!({"query": query, "hits": hits}),
+                );
+                if hits.is_empty() {
+                    std::process::exit(2);
+                }
                 return Ok(());
             }
             if hits.is_empty() {
@@ -854,15 +1022,42 @@ fn main() -> Result<()> {
             id,
             budget,
             no_expand,
+            json,
         } => {
             let Some(e) = store::entry_ref(&conn, id)? else {
-                bail!("no entry with id {id}");
+                // exit 3: distinct from "no hits" (2), so a client can tell a bad id
+                // from a real search that found nothing
+                eprintln!("no entry with id {id}");
+                std::process::exit(3);
             };
             let text_body = if no_expand {
                 e.body.clone()
             } else {
                 store::expand_entry(&conn, id, budget)?.unwrap_or_else(|| e.body.clone())
             };
+            let fresh = store::freshness(&conn, &e.doc, store::current_calendar_year())?;
+            if json {
+                let summary = store::summary_by_id(&conn, id)?;
+                emit_envelope(
+                    "get",
+                    &db_path,
+                    &serde_json::json!({
+                        "id": e.id,
+                        "title": text::one_line(&e.title),
+                        "doc": e.doc,
+                        "kind": e.kind,
+                        "path": e.path,
+                        "summary": summary.as_deref().map(|s| text::one_line(&text::clean_noise(s))),
+                        "body": text::clean_noise(&text_body),
+                        "body_chars": text::clean_noise(&text_body).chars().count(),
+                        "expanded": !no_expand,
+                        "budget": budget,
+                        "truncated": text::clean_noise(&text_body).chars().count() >= budget,
+                        "freshness": fresh,
+                    }),
+                );
+                return Ok(());
+            }
             println!("# {}", text::one_line(&e.title));
             if let Some(sum) = store::summary_by_id(&conn, id)? {
                 println!("> {}", text::one_line(&text::clean_noise(&sum)));
@@ -873,16 +1068,18 @@ fn main() -> Result<()> {
                 e.kind,
                 e.path.as_deref().unwrap_or("-")
             );
-            if let Some(release) = store::doc_release(&conn, &e.doc)? {
-                let year = store::doc_year(&conn, &e.doc)?;
-                let stale = year.is_none_or(|y| y >= 2024);
+            if fresh.release.is_some() || fresh.built_year.is_some() {
                 println!(
                     "release {}{}",
-                    release,
-                    if stale {
-                        String::new()
+                    fresh.release.as_deref().unwrap_or("?"),
+                    if fresh.stale {
+                        format!(
+                            " (built {}, {} years old, possibly stale)",
+                            fresh.built_year.unwrap_or(0),
+                            fresh.age_years
+                        )
                     } else {
-                        format!(" (built {}, possibly stale)", year.unwrap_or(0))
+                        String::new()
                     }
                 );
             }
@@ -901,17 +1098,99 @@ fn main() -> Result<()> {
             dedupe,
             vacuum,
         } => compact_cmd(&conn, min_chunk, dedupe, vacuum)?,
+        Cmd::Fresh {
+            target,
+            json,
+            check,
+        } => {
+            // Exact corpus name first (postgresql~16), then library match, then a
+            // substring list so a typo says what is actually available.
+            // A corpus that exists always has an ingest stamp; one that does not comes
+            // back as an all-default Freshness, which must not shadow a library match.
+            let exact = store::doc_exists(&conn, &target)?
+                .then(|| store::freshness(&conn, &target, store::current_calendar_year()))
+                .transpose()?;
+            let found = exact.or(store::freshness_for_library(&conn, &target)?);
+            if let Some(f) = found {
+                emit_fresh(&db_path, &target, &f, json);
+                if check && f.stale {
+                    // distinct from "no such corpus" (2): the corpus exists but is old
+                    std::process::exit(5);
+                }
+                return Ok(());
+            }
+            let near = store::similar_docs(&conn, &target, 8)?;
+            if near.is_empty() {
+                eprintln!("no corpus named {target:?}");
+                std::process::exit(2);
+            }
+            if json {
+                let rows: Vec<_> = near
+                    .iter()
+                    .map(|d| {
+                        serde_json::json!({
+                            "doc": d,
+                            "freshness": store::freshness(&conn, d, store::current_calendar_year()).ok(),
+                        })
+                    })
+                    .collect();
+                emit_envelope(
+                    "fresh",
+                    &db_path,
+                    &serde_json::json!({"target": target, "matches": rows}),
+                );
+            } else {
+                println!("no corpus named {target:?}; close matches:");
+                for d in &near {
+                    let f = store::freshness(&conn, d, store::current_calendar_year())?;
+                    println!(
+                        "  {:<34} release {:<12} built {}{}",
+                        d,
+                        f.release.as_deref().unwrap_or("-"),
+                        f.built_year.unwrap_or(0),
+                        if f.stale { "  STALE" } else { "" }
+                    );
+                }
+            }
+            std::process::exit(2);
+        }
         Cmd::Audit { json } => {
             let a = store::audit(&conn)?;
             if json {
-                println!("{}", serde_json::to_string_pretty(&a)?);
+                emit_envelope("audit", &db_path, &serde_json::json!({"audit": a}));
                 return Ok(());
             }
             report_audit(&a);
         }
-        Cmd::Ls | Cmd::Stats => {
-            println!("db: {}", db_path.display());
+        command @ (Cmd::Ls { json } | Cmd::Stats { json }) => {
+            let verb = if matches!(command, Cmd::Stats { .. }) {
+                "stats"
+            } else {
+                "ls"
+            };
             let rows = store::list_docs(&conn)?;
+            if json {
+                // Freshness rides along: `ls --json` is how a caller finds stale corpora
+                // in one round trip instead of N `fresh` calls.
+                let year = store::current_calendar_year();
+                let with_fresh: Vec<serde_json::Value> = rows
+                    .iter()
+                    .map(|r| {
+                        serde_json::json!({
+                            "corpus": r.name,
+                            "library": r.library,
+                            "version": r.version,
+                            "pages": r.pages,
+                            "entries": r.entries,
+                            "summarized": r.summarized,
+                            "freshness": store::freshness(&conn, &r.name, year).ok(),
+                        })
+                    })
+                    .collect();
+                emit_envelope(verb, &db_path, &serde_json::json!({"corpora": with_fresh}));
+                return Ok(());
+            }
+            println!("db: {}", db_path.display());
             if rows.is_empty() {
                 println!("(empty — try `aemon devdocs add rust`)");
                 return Ok(());
@@ -1007,32 +1286,27 @@ struct SearchArgs {
     candidates: usize,
     rerank: Option<String>,
     auto: bool,
+    /// explicit decider spec; when set it wins over the `decider` role
+    decider: Option<String>,
     no_cache: bool,
+    /// append structured COVERAGE GAP rows to the result (search only; outline and
+    /// other callers read `plan.missing` themselves)
+    emit_gap: bool,
 }
 
 /// Routing, retrieval, expansion, rerank. Shared by `search` and `outline`.
 fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::Hit>> {
     let query = &a.query;
-    let mut provider: Option<model::Provider> = None;
-    let mut rerank_provider: Option<model::Provider> = None;
+    let mut provider = None;
     if a.auto || a.rerank.is_some() {
-        // an explicit --rerank <spec> pins both steps; otherwise each step takes its
-        // configured role, so the decider can be local while the reranker is remote
-        if let Some(spec) = a.rerank.as_deref() { match model::Provider::resolve(spec) {
-            Ok(p) => {
-                provider = Some(p.clone());
-                rerank_provider = Some(p);
-            }
-            Err(e) => eprintln!("no model provider ({e:#}); lexical only"),
-        } } else {
-            match model::Provider::for_role("decider") {
-                Ok(p) => provider = Some(p),
-                Err(e) => eprintln!("decider unavailable ({e:#}); using the heuristic plan"),
-            }
-            match model::Provider::for_role("rerank") {
-                Ok(p) => rerank_provider = Some(p),
-                Err(e) => eprintln!("rerank model unavailable ({e:#}); keeping lexical order"),
-            }
+        // Preserve --rerank's routing default, but an explicit --decider always wins.
+        let resolved = match a.decider.as_deref().or(a.rerank.as_deref()) {
+            Some(spec) => model::Provider::resolve(spec),
+            None => model::Provider::for_role("decider"),
+        };
+        match resolved {
+            Ok(p) => provider = Some(p),
+            Err(e) => eprintln!("decider unavailable ({e:#}); using the heuristic plan"),
         }
     }
 
@@ -1041,10 +1315,11 @@ fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::
     // the cache key: ingesting a library or editing the stack must invalidate it.
     let catalog: Vec<String> = store::library_names(conn)?;
     let fingerprint = format!(
-        "{}|{}|{}",
+        "{}|{}|{}|{:?}",
         store::query_hash(query),
-        catalog.len(),
-        stack.join(",")
+        catalog.join(","),
+        stack.join(","),
+        provider.as_ref().map(|p| (&p.base, &p.model))
     );
     let qhash = store::query_hash(&fingerprint);
     let mut plan: Option<decide::Plan> = None;
@@ -1129,8 +1404,7 @@ fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::
         all_pages: false,
     };
 
-    let want_pool = plan.as_ref().is_some_and(|p| p.expand || p.rerank)
-        || a.rerank.is_some();
+    let want_pool = plan.as_ref().is_some_and(|p| p.expand || p.rerank) || a.rerank.is_some();
     let mut hits = if want_pool {
         store::candidates(conn, query, &opts)?
     } else {
@@ -1165,12 +1439,20 @@ fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::
 
     let do_rerank = plan.as_ref().map_or(a.rerank.is_some(), |p| p.rerank);
     if do_rerank {
-        if let Some(p) = &rerank_provider {
-            let pool = hits.len();
-            match rerank_hits(conn, query, &mut hits, p, a.no_cache) {
-                Ok(_) => eprintln!("reranked {pool} candidates with {p}"),
-                Err(e) => eprintln!("rerank failed ({e:#}); keeping BM25 order"),
+        // Do not probe a second model when the routing plan disabled reranking.
+        let resolved = match a.rerank.as_deref() {
+            Some(spec) => model::Provider::resolve(spec),
+            None => model::Provider::for_role("rerank"),
+        };
+        match resolved {
+            Ok(p) => {
+                let pool = hits.len();
+                match rerank_hits(conn, query, &mut hits, &p, a.no_cache) {
+                    Ok(_) => eprintln!("reranked {pool} candidates with {p}"),
+                    Err(e) => eprintln!("rerank failed ({e:#}); keeping BM25 order"),
+                }
             }
+            Err(e) => eprintln!("rerank model unavailable ({e:#}); keeping lexical order"),
         }
     }
 
@@ -1190,6 +1472,35 @@ fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::
         let floor = top * 0.25;
         hits.retain(|h| h.relevance >= floor);
     }
+
+    // Use the active plan, never a stale cached plan after a provider failure.
+    if a.emit_gap {
+        if let Some(pl) = &plan {
+            for lib in &pl.missing {
+                hits.push(store::Hit {
+                    id: 0,
+                    doc: String::new(),
+                    library: lib.clone(),
+                    release: None,
+                    title: format!("COVERAGE GAP: no corpus for {lib}"),
+                    kind: "gap".into(),
+                    path: None,
+                    score: 0.0,
+                    relevance: 0.0,
+                    body_chars: 0,
+                    snippet: format!(
+                        "no corpus for {lib}; the results above are neighbours, not docs \
+                             for it — say so, or add one with `aemon crate|llms|repo|pkg`, or \
+                             fetch upstream docs"
+                    ),
+                    summary: None,
+                    freshness: store::Freshness::default(),
+                    exact: false,
+                    coverage: 0.0,
+                });
+            }
+        }
+    }
     Ok(hits)
 }
 
@@ -1197,19 +1508,77 @@ fn run_search(conn: &rusqlite::Connection, a: &SearchArgs) -> Result<Vec<store::
 // search output
 // ---------------------------------------------------------------------------
 
+/// Structured envelope for the read-only remote endpoint (`aemon serve`).
+/// Each `--json` verb returns its own shape today; this gives a transport that needs
+/// one stable contract without breaking the human-facing output of any command.
+fn emit_envelope(cmd: &str, db: &std::path::Path, payload: &serde_json::Value) {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&serde_json::json!({
+            "cmd": cmd,
+            // The resolved path, not the default: a caller that passed --db must be
+            // able to tell which database answered.
+            "db": db.display().to_string(),
+            "result": payload,
+        }))
+        .unwrap_or_default()
+    );
+}
+
+fn emit_fresh(db: &std::path::Path, target: &str, f: &store::Freshness, json: bool) {
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "cmd": "fresh",
+                "db": db.display().to_string(),
+                "result": {
+                    "target": target,
+                    "freshness": f,
+                    "guidance": if f.stale {
+                        "snapshot is old: verify against upstream before asserting signatures or defaults"
+                    } else {
+                        "snapshot looks current for our fetch date; the release line itself may still lag upstream"
+                    },
+                },
+            }))
+            .unwrap_or_default(),
+        );
+        return;
+    }
+    println!(
+        "release {} · built {} ({} y){}",
+        f.release.as_deref().unwrap_or("-"),
+        f.built_year.unwrap_or(0),
+        f.age_years,
+        if f.stale {
+            "  STALE — check upstream"
+        } else {
+            ""
+        }
+    );
+}
+
 fn print_hits(
     conn: &rusqlite::Connection,
     hits: &[store::Hit],
-    json: bool,
     md: bool,
     budget: usize,
     no_expand: bool,
 ) -> Result<()> {
-    if json {
-        println!("{}", serde_json::to_string_pretty(hits)?);
-        return Ok(());
-    }
+    // `search --json` returns before reaching here (it emits the envelope), so this
+    // path is prose/markdown only.
+
     for (i, h) in hits.iter().enumerate() {
+        if h.kind == "gap" {
+            // Structured coverage gap: keep it visible in prose output too, since the
+            // skill tells the agent to stop when it sees this.
+            eprintln!(
+                "COVERAGE GAP: no corpus for {} — results above are neighbours",
+                h.library
+            );
+            continue;
+        }
         println!(
             "{:>2}. [{}] {}  ({})  rel={:.2}",
             i + 1,
@@ -1290,7 +1659,8 @@ fn rerank_hits(
             h.kind,
             text::one_line(&h.title),
             truncate(&excerpt, 520)
-        ).ok();
+        )
+        .ok();
     }
     let system = "You rank documentation excerpts for a developer's question. Prefer pages that \
                    define or explain exactly what was asked over error messages, changelogs, \
@@ -1306,7 +1676,10 @@ fn rerank_hits(
     let reply = provider.chat(system, &user, 800)?;
     let order = parse_ranking(&reply, hits.len());
     if order.is_empty() {
-        bail!("model returned no usable ranking: {}", truncate(&reply, 120));
+        bail!(
+            "model returned no usable ranking: {}",
+            truncate(&reply, 120)
+        );
     }
 
     let mut ranked: Vec<(i64, i64)> = Vec::new();
@@ -1363,7 +1736,12 @@ fn expand_query(provider: &model::Provider, query: &str) -> Result<Vec<String>> 
     if out.is_empty() {
         // tolerate a plain list of lines / comma separated
         for line in reply.lines() {
-            let l = line.trim().trim_start_matches(['-', '*', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', ' ']).trim();
+            let l = line
+                .trim()
+                .trim_start_matches([
+                    '-', '*', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', ' ',
+                ])
+                .trim();
             if !l.is_empty() && !l.starts_with('{') && l != query && l.len() < 80 {
                 out.push(l.to_string());
             }
@@ -1408,7 +1786,11 @@ fn merge_pools(
         }
     }
     let mut out: Vec<store::Hit> = merged.into_values().collect();
-    out.sort_by(|a, b| b.relevance.partial_cmp(&a.relevance).unwrap_or(std::cmp::Ordering::Equal));
+    out.sort_by(|a, b| {
+        b.relevance
+            .partial_cmp(&a.relevance)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     out.truncate(opts.candidates);
     Ok(out)
 }
@@ -1502,17 +1884,17 @@ fn enrich_cmd(
             continue;
         }
         let batch = store::entries_to_enrich(conn, &corpus, limit)?;
-    if let Some(p) = &provider {
-        if p.is_cloud() && !allow_cloud {
-            anyhow::bail!(
+        if let Some(p) = &provider {
+            if p.is_cloud() && !allow_cloud {
+                anyhow::bail!(
                 "refusing to enrich {} chunks through the metered provider {} ({}) — one call per                  chunk. Use a local model (provider = \"strata\" or \"llama\" in \
                  ~/.config/aemon/model.toml) or pass --allow-cloud if you really mean it.",
                 batch.len(),
                 p,
                 p.base
             );
+            }
         }
-    }
         if batch.is_empty() {
             eprintln!("{corpus}: {done}/{total} already summarized");
             continue;
@@ -1715,15 +2097,18 @@ fn compact_cmd(
 }
 
 fn report_audit(a: &store::Audit) {
-    let pct = |n: i64, d: i64| if d == 0 { 0.0 } else { 100.0 * n as f64 / d as f64 };
+    let pct = |n: i64, d: i64| {
+        if d == 0 {
+            0.0
+        } else {
+            100.0 * n as f64 / d as f64
+        }
+    };
     println!("corpora          {}", a.corpora);
     println!("libraries        {}", a.libraries);
     println!("pages            {}", a.pages);
     println!("entries          {}", a.entries);
-    println!(
-        "  chunks         {}   symbols {}",
-        a.chunks, a.symbols
-    );
+    println!("  chunks         {}   symbols {}", a.chunks, a.symbols);
     println!(
         "  summarized     {}   ({:.1}% of chunks)",
         a.summarized,
@@ -1736,10 +2121,7 @@ fn report_audit(a: &store::Audit) {
         a.chars_total as f64 / 1e6,
         a.chars_total as f64 / 4.0 / 1e6
     );
-    println!(
-        "chunks with code {:.1}%",
-        pct(a.with_code, a.chunks)
-    );
+    println!("chunks with code {:.1}%", pct(a.with_code, a.chunks));
     println!("chunks <80 chars {:.1}%", pct(a.tiny, a.chunks));
     println!("duplicate bodies {} distinct texts", a.duplicates);
 }
@@ -1824,7 +2206,10 @@ fn devdocs_cmd(conn: &mut rusqlite::Connection, cmd: DevdocsCmd) -> Result<()> {
                     .collect();
                 let before = selected.len();
                 selected.retain(|e| !have.contains(&e.slug));
-                eprintln!("skipping {} already-ingested corpora", before - selected.len());
+                eprintln!(
+                    "skipping {} already-ingested corpora",
+                    before - selected.len()
+                );
             }
             if selected.is_empty() {
                 eprintln!("nothing to do");

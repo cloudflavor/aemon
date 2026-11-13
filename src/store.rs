@@ -10,10 +10,10 @@
 //! BM25 scores are negative (more negative = better), so relevance is `-score`.
 
 use anyhow::{Context, Result};
-use std::fmt::Write;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::Serialize;
 use std::collections::HashMap;
+use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
 pub fn default_db_path() -> PathBuf {
@@ -79,7 +79,9 @@ pub fn read_symbols(conn: &Connection) -> Result<Vec<Symbol>> {
 /// delete triggers fire even if `foreign_keys` is off.
 pub fn drop_doc(conn: &Connection, name: &str) -> Result<()> {
     let doc_id: Option<i64> = conn
-        .query_row("select id from docs where name = ?1", params![name], |r| r.get(0))
+        .query_row("select id from docs where name = ?1", params![name], |r| {
+            r.get(0)
+        })
         .optional()?;
     let Some(doc_id) = doc_id else { return Ok(()) };
     conn.execute("delete from entries where doc_id = ?1", params![doc_id])?;
@@ -165,6 +167,8 @@ pub struct Hit {
     pub snippet: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
+    /// how current this corpus is, so a caller can decide whether to trust it
+    pub freshness: Freshness,
     #[serde(skip)]
     pub exact: bool,
     /// share of the source corpus that has an LLM summary (0.0–1.0)
@@ -296,7 +300,8 @@ pub fn candidates(conn: &Connection, query: &str, opts: &SearchOpts<'_>) -> Resu
     // One hit per page: a long page split into chunks otherwise fills the whole
     // result list with the same section.
     if !opts.all_pages {
-        let mut seen: std::collections::HashSet<(String, String)> = std::collections::HashSet::default();
+        let mut seen: std::collections::HashSet<(String, String)> =
+            std::collections::HashSet::default();
         best.retain(|h| {
             let key = (h.doc.clone(), h.path.clone().unwrap_or_default());
             seen.insert(key)
@@ -344,7 +349,11 @@ fn heuristic_relevance(h: &Hit, tokens: &[String]) -> f64 {
         hits as f64 / tokens.len() as f64
     };
     let title_w = 1.0 + 0.8 * coverage;
-    let symbol_w = if kind.starts_with("symbol") { 0.75 } else { 1.0 };
+    let symbol_w = if kind.starts_with("symbol") {
+        0.75
+    } else {
+        1.0
+    };
     // A verbatim identifier/flag in the body beats a page that merely repeats
     // the words often, which is how `max_connections` lost to `-N max-connections`.
     // A rustdoc item whose own name is the query token ("Subcommand") is almost
@@ -404,7 +413,8 @@ fn run_query(
                e.summary,
                instr(e.body, ?6) > 0,
                length(e.body),
-               coalesce(d.summary_coverage, 0.0)
+               coalesce(d.summary_coverage, 0.0),
+               d.ingested_at
           from entries_fts
           join entries e on e.id = entries_fts.rowid
           join docs d on d.id = e.doc_id
@@ -435,25 +445,38 @@ fn run_query(
     let anchor = fts_anchor(fts);
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt.query_map(
-        params![fts, doc, limit as i64, min_body as i64, library, anchor, version],
+        params![
+            fts,
+            doc,
+            limit as i64,
+            min_body as i64,
+            library,
+            anchor,
+            version
+        ],
         |r| {
-        Ok(Hit {
-            id: r.get(0)?,
-            doc: r.get(1)?,
-            library: r.get(2)?,
-            release: r.get(3)?,
-            title: r.get(4)?,
-            kind: r.get(5)?,
-            path: r.get(6)?,
-            score: r.get(7)?,
-            relevance: 0.0,
-            snippet: r.get(8)?,
-            summary: r.get(9)?,
-            exact: r.get::<_, i64>(10)? != 0,
-            body_chars: r.get::<_, i64>(11)? as usize,
-            coverage: r.get::<_, f64>(12)?,
-        })
-    })?;
+            Ok(Hit {
+                id: r.get(0)?,
+                doc: r.get(1)?,
+                library: r.get(2)?,
+                release: r.get(3)?,
+                title: r.get(4)?,
+                kind: r.get(5)?,
+                path: r.get(6)?,
+                score: r.get(7)?,
+                relevance: 0.0,
+                snippet: r.get(8)?,
+                summary: r.get(9)?,
+                exact: r.get::<_, i64>(10)? != 0,
+                body_chars: r.get::<_, i64>(11)? as usize,
+                coverage: r.get::<_, f64>(12)?,
+                freshness: Freshness::from_ingested(
+                    r.get::<_, Option<String>>(13)?,
+                    r.get::<_, Option<String>>(3)?,
+                ),
+            })
+        },
+    )?;
     let mut out = Vec::new();
     for r in rows {
         out.push(r?);
@@ -551,7 +574,7 @@ fn looks_like_api(tokens: &[String]) -> bool {
             t.contains('_')
                 || t.contains('.')
                 || t.contains(':')
-                || t.chars().any(|c| c.is_ascii_uppercase()) 
+                || t.chars().any(|c| c.is_ascii_uppercase())
         })
 }
 
@@ -642,7 +665,11 @@ pub fn resolve_library(conn: &Connection, query: &str, limit: usize) -> Result<V
             h
         })
         .collect();
-    out.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+    out.sort_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     out.truncate(limit);
     Ok(out)
 }
@@ -768,7 +795,9 @@ pub fn load_ranks(conn: &Connection, qhash: &str, ids: &[i64]) -> Result<HashMap
         "select entry_id, rank from rerank_cache where qhash = ?1 and entry_id in ({list})"
     );
     let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(params![qhash], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?;
+    let rows = stmt.query_map(params![qhash], |r| {
+        Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+    })?;
     let mut out = HashMap::new();
     for r in rows {
         let (id, rank) = r?;
@@ -830,7 +859,11 @@ pub fn set_summary(conn: &Connection, entry_id: i64, summary: &str) -> Result<()
 /// Recompute and store how much of one corpus is summarised.
 pub fn refresh_summary_coverage(conn: &Connection, doc: &str) -> Result<f64> {
     let (total, done) = enrich_progress(conn, doc)?;
-    let cov = if total == 0 { 0.0 } else { done as f64 / total as f64 };
+    let cov = if total == 0 {
+        0.0
+    } else {
+        done as f64 / total as f64
+    };
     conn.execute(
         "update docs set summary_coverage = ?2 where name = ?1",
         params![doc, cov],
@@ -846,7 +879,12 @@ pub fn enrich_progress(conn: &Connection, doc: &str) -> Result<(i64, i64)> {
          where d.name = ?1 and e.kind not like 'symbol:%' and length(e.body) >= 200
         ",
         params![doc],
-        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?.unwrap_or(0))),
+        |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, Option<i64>>(1)?.unwrap_or(0),
+            ))
+        },
     )?;
     Ok(row)
 }
@@ -900,11 +938,14 @@ pub fn expand_entry(conn: &Connection, entry_id: i64, budget: usize) -> Result<O
     let Some(page_id) = hit.page_id else {
         return Ok(Some(hit.body));
     };
-    let mut stmt = conn.prepare(
-        "select id, title, body from entries where page_id = ?1 order by ord, id",
-    )?;
+    let mut stmt =
+        conn.prepare("select id, title, body from entries where page_id = ?1 order by ord, id")?;
     let rows = stmt.query_map(params![page_id], |r| {
-        Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+        ))
     })?;
     let chunks: Vec<(i64, String, String)> = rows.filter_map(std::result::Result::ok).collect();
     let Some(pos) = chunks.iter().position(|(id, _, _)| *id == entry_id) else {
@@ -1021,14 +1062,20 @@ pub fn list_docs(conn: &Connection) -> Result<Vec<DocRow>> {
 }
 
 pub fn doc_id(conn: &Connection, name: &str) -> Result<i64> {
-    Ok(conn.query_row("select id from docs where name = ?1", params![name], |r| r.get(0))?)
+    Ok(
+        conn.query_row("select id from docs where name = ?1", params![name], |r| {
+            r.get(0)
+        })?,
+    )
 }
 
 pub fn doc_release(conn: &Connection, name: &str) -> Result<Option<String>> {
     Ok(conn
-        .query_row("select release from docs where name = ?1", params![name], |r| {
-            r.get::<_, Option<String>>(0)
-        })
+        .query_row(
+            "select release from docs where name = ?1",
+            params![name],
+            |r| r.get::<_, Option<String>>(0),
+        )
         .optional()?
         .flatten())
 }
@@ -1036,17 +1083,118 @@ pub fn doc_release(conn: &Connection, name: &str) -> Result<Option<String>> {
 /// Year the corpus was built, from its RFC3339 ingest timestamp.
 pub fn doc_year(conn: &Connection, name: &str) -> Result<Option<i32>> {
     let ts: Option<String> = conn
-        .query_row("select ingested_at from docs where name = ?1", params![name], |r| r.get(0))
+        .query_row(
+            "select ingested_at from docs where name = ?1",
+            params![name],
+            |r| r.get(0),
+        )
         .optional()?;
     Ok(ts.and_then(|t| t.get(..4).and_then(|y| y.parse().ok())))
+}
+
+/// How current a corpus is, as data rather than as a printed warning.
+///
+/// `ingested_at` records when *we* fetched the corpus, which is not the same as how
+/// current the upstream release line is: a 2019 snapshot re-fetched today has a fresh
+/// timestamp and a stale release. Both numbers are reported so the caller can decide;
+/// `stale` is only about our own fetch age.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Freshness {
+    /// upstream release line of the corpus, e.g. "18.6"
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
+    /// year we built this corpus
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub built_year: Option<i32>,
+    /// years since we built it (0 when the timestamp is missing or unreadable)
+    pub age_years: i32,
+    /// true when our snapshot predates `current_year - STALE_AFTER_YEARS`
+    pub stale: bool,
+}
+
+/// A corpus older than this in *our* snapshot is flagged stale. Deliberately blunt:
+/// the point is to tell an agent "check upstream before asserting this", not to date
+/// every library precisely.
+pub const STALE_AFTER_YEARS: i32 = 2;
+
+impl Freshness {
+    /// Built per row from the corpus ingest stamp, so retrieval costs no extra query.
+    fn from_ingested(ingested_at: Option<String>, release: Option<String>) -> Self {
+        let built_year = ingested_at.and_then(|t| t.get(..4).and_then(|y| y.parse().ok()));
+        Self::assemble(release, built_year, current_calendar_year())
+    }
+
+    fn assemble(release: Option<String>, built_year: Option<i32>, current: i32) -> Self {
+        let age_years = built_year.map_or(0, |y| current.saturating_sub(y).max(0));
+        Freshness {
+            release,
+            built_year,
+            age_years,
+            stale: age_years > STALE_AFTER_YEARS,
+        }
+    }
+}
+
+/// Calendar year from the Unix clock, no chrono dependency.
+pub fn current_calendar_year() -> i32 {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    year_from_days(secs.div_euclid(86_400))
+}
+
+/// Calendar year using the same date arithmetic as the corpus ingest stamps.
+pub fn year_from_days(days: i64) -> i32 {
+    i32::try_from(civil_from_days(days).0).unwrap_or(1970)
+}
+
+pub fn freshness(conn: &Connection, name: &str, current_year: i32) -> Result<Freshness> {
+    let release = doc_release(conn, name)?;
+    let built_year = doc_year(conn, name)?;
+    Ok(Freshness::assemble(release, built_year, current_year))
+}
+
+/// Staleness of a library by name, for tools that answer "is X current?" without
+/// running a search first.
+pub fn freshness_for_library(conn: &Connection, library: &str) -> Result<Option<Freshness>> {
+    let row: Option<(Option<String>, Option<String>)> = conn
+        .query_row(
+            "select release, ingested_at from docs where coalesce(library, name) = ?1
+              order by ingested_at desc limit 1",
+            params![library],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    Ok(row.map(|(release, ingested)| Freshness::from_ingested(ingested, release)))
+}
+
+/// Does a corpus with this exact name exist?
+pub fn doc_exists(conn: &Connection, name: &str) -> Result<bool> {
+    Ok(conn
+        .query_row("select 1 from docs where name = ?1", params![name], |_| {
+            Ok(())
+        })
+        .optional()?
+        .is_some())
+}
+
+/// Corpus names similar to `target`, for "did you mean" on a typo.
+pub fn similar_docs(conn: &Connection, target: &str, limit: usize) -> Result<Vec<String>> {
+    let like = format!("%{}%", target.replace('%', "").to_lowercase());
+    let mut stmt =
+        conn.prepare("select name from docs where lower(name) like ?1 order by name limit ?2")?;
+    let rows = stmt.query_map(params![like, limit as i64], |r| r.get::<_, String>(0))?;
+    Ok(rows.filter_map(std::result::Result::ok).collect())
 }
 
 #[allow(dead_code)] // used by the MCP layer
 pub fn doc_version(conn: &Connection, name: &str) -> Result<Option<String>> {
     Ok(conn
-        .query_row("select version from docs where name = ?1", params![name], |r| {
-            r.get::<_, Option<String>>(0)
-        })
+        .query_row(
+            "select version from docs where name = ?1",
+            params![name],
+            |r| r.get::<_, Option<String>>(0),
+        )
         .optional()?
         .flatten())
 }
@@ -1130,4 +1278,63 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
     let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn epoch_year_matches_known_dates() {
+        // The retrieval path derives staleness from a day count, so an off-by-one here
+        // silently mislabels every corpus. Pinned against hand-computed epoch days.
+        let cases = [
+            (0_i64, 1970),   // 1970-01-01
+            (18_262, 2020),  // 2020-01-01
+            (20_770, 2026),  // 2026-11-13
+            (47_540, 2100),  // 2100-02-28: century year, not a leap year
+            (47_541, 2100),  // 2100-03-01: the day after, across the rule
+            (-365, 1969),    // before the epoch still resolves
+            (-67_060, 1786), // long-negative era branch
+        ];
+        for (days, want) in cases {
+            assert_eq!(year_from_days(days), want, "epoch day {days}");
+        }
+    }
+
+    #[test]
+    fn year_and_civil_agree_on_the_same_day_count() {
+        // store::civil_from_days already decodes a full date; year_from_days must agree
+        // with it, or search and the audit paths disagree about how old a corpus is.
+        for days in [0_i64, 18_262, 19_812, 20_454, 20_770, 47_847] {
+            let (y, _, _) = civil_from_days(days);
+            assert_eq!(i64::from(year_from_days(days)), y, "epoch day {days}");
+        }
+    }
+
+    #[test]
+    fn stale_only_after_the_grace_window() {
+        let now = 2026;
+        let f = |built: i32| Freshness::assemble(None, Some(built), now);
+        assert!(!f(now).stale, "built this year is current");
+        assert!(
+            !f(now - STALE_AFTER_YEARS).stale,
+            "exactly at the window is still current"
+        );
+        assert!(
+            f(now - STALE_AFTER_YEARS - 1).stale,
+            "past the window is stale"
+        );
+        assert_eq!(f(now - 5).age_years, 5);
+    }
+
+    #[test]
+    fn missing_timestamp_is_not_stale() {
+        // A corpus with no readable ingest stamp must not be flagged: flagging it would
+        // make every hand-ingested corpus look untrustworthy.
+        let f = Freshness::assemble(Some("1.2.3".into()), None, 2026);
+        assert!(!f.stale);
+        assert_eq!(f.age_years, 0);
+        assert_eq!(f.release.as_deref(), Some("1.2.3"));
+    }
 }

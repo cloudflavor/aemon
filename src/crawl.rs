@@ -77,7 +77,15 @@ pub fn add(
         "insert or replace into crawl_sources
            (name, base_url, sitemap_url, include, exclude, max_pages, delay_ms)
          values (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![name, base, sitemap, include, exclude, max_pages as i64, delay_ms as i64],
+        params![
+            name,
+            base,
+            sitemap,
+            include,
+            exclude,
+            max_pages as i64,
+            delay_ms as i64
+        ],
     )?;
     Ok(())
 }
@@ -114,13 +122,39 @@ pub fn status(conn: &Connection) -> Result<Vec<SourceStatus>> {
            from crawl_sources order by name",
     )?;
     let rows = stmt.query_map([], |r| {
-        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
+        Ok((
+            r.get(0)?,
+            r.get(1)?,
+            r.get(2)?,
+            r.get(3)?,
+            r.get(4)?,
+            r.get(5)?,
+        ))
     })?;
     let mut out = Vec::new();
     for r in rows {
         out.push(r?);
     }
     Ok(out)
+}
+
+/// What the last pass recorded for a source: `ok`, or the error text. A no-op crawl
+/// and a failing one both leave the counters at their previous values, so this column
+/// is the only signal that distinguishes them.
+pub fn last_status(conn: &Connection, name: &str) -> Result<Option<String>> {
+    Ok(conn
+        .query_row(
+            "select last_status from crawl_sources where name = ?1",
+            params![name],
+            |r| r.get::<_, Option<String>>(0),
+        )
+        .optional()?
+        .flatten())
+}
+
+/// Hours since a `datetime('now')` stamp, for "is this source actually due?".
+pub fn age_hours_from_stamp(stamp: &str) -> Option<f64> {
+    chrono_like_age_hours(stamp)
 }
 
 pub fn remove(conn: &Connection, name: &str) -> Result<()> {
@@ -151,10 +185,7 @@ pub fn run(conn: &mut Connection, opts: &RunOpts) -> Result<RunStats> {
                 .flatten();
             match last {
                 None => true,
-                Some(ts) => {
-                    
-                    chrono_like_age_hours(&ts).is_none_or(|a| a >= hours as f64)
-                }
+                Some(ts) => chrono_like_age_hours(&ts).is_none_or(|a| a >= hours as f64),
             }
         });
     }
@@ -196,7 +227,11 @@ pub fn run(conn: &mut Connection, opts: &RunOpts) -> Result<RunStats> {
     Ok(stats)
 }
 
-fn crawl_source(conn: &mut Connection, src: &Source, max_pages: usize) -> Result<(usize, usize, usize)> {
+fn crawl_source(
+    conn: &mut Connection,
+    src: &Source,
+    max_pages: usize,
+) -> Result<(usize, usize, usize)> {
     let client = reqwest::blocking::Client::builder()
         .user_agent(USER_AGENT)
         .connect_timeout(Duration::from_secs(15))
@@ -310,7 +345,11 @@ fn crawl_source(conn: &mut Connection, src: &Source, max_pages: usize) -> Result
             .trim_start_matches(&src.base_url)
             .trim_start_matches('/')
             .to_string();
-        let rel = if rel.is_empty() { "index".to_string() } else { rel };
+        let rel = if rel.is_empty() {
+            "index".to_string()
+        } else {
+            rel
+        };
         conn.execute(
             "delete from pages where doc_id = ?1 and path = ?2",
             params![doc_id, rel],
@@ -365,7 +404,10 @@ fn discover(client: &reqwest::blocking::Client, src: &Source) -> Result<Vec<Stri
     if let Ok(robots) = get_text(client, &format!("{base}/robots.txt")) {
         for line in robots.lines() {
             let l = line.trim();
-            if let Some(rest) = l.strip_prefix("Sitemap:").or_else(|| l.strip_prefix("sitemap:")) {
+            if let Some(rest) = l
+                .strip_prefix("Sitemap:")
+                .or_else(|| l.strip_prefix("sitemap:"))
+            {
                 let u = rest.trim();
                 if u.starts_with("http") {
                     candidates.push(u.to_string());
@@ -437,7 +479,9 @@ fn extract_locs(xml: &str) -> Vec<String> {
     let mut rest = xml;
     while let Some(start) = rest.find("<loc>") {
         let after = &rest[start + 5..];
-        let Some(end) = after.find("</loc>") else { break };
+        let Some(end) = after.find("</loc>") else {
+            break;
+        };
         let loc = after[..end].trim();
         if loc.starts_with("http") {
             out.push(loc.to_string());
@@ -453,7 +497,9 @@ fn extract_links(html: &str, base: &str) -> Vec<String> {
     let mut idx = 0usize;
     while let Some(href_pos) = lower[idx..].find("href=\"") {
         let start = idx + href_pos + 6;
-        let Some(end) = lower[start..].find('"') else { break };
+        let Some(end) = lower[start..].find('"') else {
+            break;
+        };
         let href = &html[start..start + end];
         if !href.contains('#') && !href.starts_with("mailto:") {
             let abs = if href.starts_with("http") {
@@ -488,7 +534,10 @@ fn first_title(html: &str) -> Option<String> {
 }
 
 fn get_text(client: &reqwest::blocking::Client, url: &str) -> Result<String> {
-    let resp = client.get(url).send().with_context(|| format!("GET {url}"))?;
+    let resp = client
+        .get(url)
+        .send()
+        .with_context(|| format!("GET {url}"))?;
     if !resp.status().is_success() {
         bail!("GET {url} -> HTTP {}", resp.status());
     }
@@ -572,7 +621,9 @@ fn robots_for(client: &reqwest::blocking::Client, base: &str) -> Robots {
             in_agent_block = false;
             continue;
         }
-        let Some((k, v)) = line.split_once(':') else { continue };
+        let Some((k, v)) = line.split_once(':') else {
+            continue;
+        };
         let key = k.trim().to_ascii_lowercase();
         let val = v.trim();
         match key.as_str() {
@@ -673,7 +724,8 @@ mod tests {
 
     #[test]
     fn parses_locs() {
-        let xml = "<urlset><url><loc>https://a/b</loc></url><url><loc>https://a/c</loc></url></urlset>";
+        let xml =
+            "<urlset><url><loc>https://a/b</loc></url><url><loc>https://a/c</loc></url></urlset>";
         assert_eq!(extract_locs(xml), vec!["https://a/b", "https://a/c"]);
     }
 
@@ -689,7 +741,10 @@ mod tests {
         assert!(robots.allows("/docs/public/a"));
         assert!(!robots.allows("/docs/private/a"));
         let open = Robots::default();
-        assert!(open.allows("/anything"), "no rules means everything is allowed");
+        assert!(
+            open.allows("/anything"),
+            "no rules means everything is allowed"
+        );
     }
 
     #[test]
@@ -732,7 +787,10 @@ mod tests {
 
         // The shipped --due-hours (12) selects it; the old one (48) never could have.
         assert!(age >= 12.0, "--due-hours 12 must select a 38 h old source");
-        assert!(age < 48.0, "--due-hours 48 skipped a source this fresh, forever");
+        assert!(
+            age < 48.0,
+            "--due-hours 48 skipped a source this fresh, forever"
+        );
     }
 
     #[test]
@@ -740,7 +798,10 @@ mod tests {
         // Selection uses `age >= due_hours`, so a stamp in the future reads as negative
         // and is correctly treated as not due rather than wrapping into a huge age.
         let future = chrono_like_age_hours("2999-01-01 00:00:00").unwrap();
-        assert!(future < 0.0, "future stamp must read negative, got {future:.0}");
+        assert!(
+            future < 0.0,
+            "future stamp must read negative, got {future:.0}"
+        );
     }
 
     #[test]
