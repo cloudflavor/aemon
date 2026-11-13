@@ -20,7 +20,9 @@ mount helper. It:
 
 - Serializes manual and launchd callers with a bounded lock wait.
 - Accepts only an empty, user-owned, non-writable safety mountpoint. Inspection
-  adds read permission temporarily, never write permission, and restores mode.
+  pins the directory with a macOS search/event-only descriptor, adds read permission
+  temporarily (never write), and restores mode through that descriptor. If a mount
+  replaces the path meanwhile, the new volume root's permissions remain untouched.
 - Tries mounting an already-attached registered volume first. If that fails,
   reattaches only its exact registered image, with no forced detach. Images
   mounted elsewhere or becoming mounted during recovery are left untouched.
@@ -51,7 +53,7 @@ interval. Do not stop or restart runners to deploy this helper.
 ## Validation and diagnostics
 
 PR and main CI run `python3 scripts/ci/test_mount_xcode_storage.py` before the
-existing Rust build, Clippy and test gates. Seventeen offline mocked tests cover
+existing Rust build, Clippy and test gates. Eighteen offline mocked tests cover
 recovery, mount races, idempotence, UUID checks, locking and data-preservation
 refusals. They never execute real disk commands. Do not unmount active storage to
 exercise these tests or run application tests locally.

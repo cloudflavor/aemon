@@ -115,21 +115,34 @@ def verify_mount(volume):
 
 def check_mountpoint():
     """Allow only the empty, user-owned non-writable safety directory, never user data."""
+    # macOS search/event-only descriptors can pin an execute-only guard without
+    # granting read first. Never chmod the path: a mount can replace it meanwhile.
+    search_only = getattr(os, 'O_SEARCH', os.O_EVTONLY)
     try:
-        metadata = MOUNT.lstat()
+        fd = os.open(MOUNT, search_only | os.O_DIRECTORY | os.O_NOFOLLOW)
     except FileNotFoundError:
         return
-    mode = stat.S_IMODE(metadata.st_mode)
-    if (not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != os.getuid()
-            or mode & 0o222):
-        raise RuntimeError(f'Refusing to mount over existing path {MOUNT}')
-    # The guard is deliberately execute-only. Add read, never write, while checking emptiness.
+    except OSError as error:
+        raise RuntimeError(f'Refusing to mount over existing path {MOUNT}') from error
     try:
-        MOUNT.chmod(mode | stat.S_IRUSR)
-        if any(MOUNT.iterdir()):
-            raise RuntimeError(f'Refusing to hide data in {MOUNT}')
+        metadata = os.fstat(fd)
+        mode = stat.S_IMODE(metadata.st_mode)
+        if (not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != os.getuid()
+                or mode & 0o222):
+            raise RuntimeError(f'Refusing to mount over existing path {MOUNT}')
+        # Add read, never write, and inspect relative to the pinned directory.
+        try:
+            os.fchmod(fd, mode | stat.S_IRUSR)
+            readable = os.open('.', os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            try:
+                if os.listdir(readable):
+                    raise RuntimeError(f'Refusing to hide data in {MOUNT}')
+            finally:
+                os.close(readable)
+        finally:
+            os.fchmod(fd, mode)
     finally:
-        MOUNT.chmod(mode)
+        os.close(fd)
 
 
 def attached_image(volume):

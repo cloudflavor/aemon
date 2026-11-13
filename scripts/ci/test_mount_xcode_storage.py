@@ -111,6 +111,28 @@ class StorageRecoveryTests(unittest.TestCase):
         finally:
             self.mount.chmod(0o700)
 
+    def test_guard_replaced_during_inspection_keeps_new_root_permissions(self):
+        self.mount.mkdir(mode=0o111)
+        original = self.root / 'original-guard'
+        list_directory = os.listdir
+
+        def replace_mountpoint(fd):
+            entries = list_directory(fd)
+            self.mount.rename(original)
+            self.mount.mkdir(mode=0o750)
+            return entries
+
+        try:
+            with patch.object(storage.os, 'listdir', side_effect=replace_mountpoint):
+                storage.check_mountpoint()
+            self.assertEqual(stat.S_IMODE(original.stat().st_mode), 0o111)
+            self.assertEqual(stat.S_IMODE(self.mount.stat().st_mode), 0o750)
+            self.assertEqual(self.commands, [])
+        finally:
+            for path in (original, self.mount):
+                if path.exists():
+                    path.chmod(0o700)
+
     def test_nonempty_guard_is_never_hidden(self):
         self.mount.mkdir()
         (self.mount / 'preserve').write_text('user data')
