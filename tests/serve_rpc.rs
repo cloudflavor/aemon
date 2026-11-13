@@ -35,6 +35,7 @@ impl Server {
             .arg(fx.db())
             .env_remove("AEMON_REMOTE")
             .env("AEMON_STACK", "")
+            .env("HOME", fx.dir.path())
             .env("AEMON_MODEL_CONFIG", fx.dir.path().join("missing.toml"))
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -103,6 +104,10 @@ fn args_json(args: &[&str]) -> String {
 #[test]
 fn health_and_readonly_search_work_over_http() {
     let fx = Fixture::seeded("serveok");
+    // Serving must stay local even when the owner's default CLI routes elsewhere.
+    let config = fx.dir.path().join(".config/aemon");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(config.join("remote"), "http://127.0.0.1:9").unwrap();
     let srv = Server::start(&fx);
 
     let (status, body) = post(srv.port, "/health", "");
@@ -190,6 +195,10 @@ fn serve_itself_and_garbage_are_rejected() {
     // Unknown path must not be treated as RPC.
     let (status, _) = post(srv.port, "/admin", "");
     assert_eq!(status, 404);
+
+    let (status, body) = srv.rpc(&" ".repeat(64 * 1024 + 1));
+    assert_eq!(status, 413, "oversized requests must be rejected: {body}");
+    assert!(serde_json::from_str::<serde_json::Value>(&body).is_ok());
 }
 
 #[test]

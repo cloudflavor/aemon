@@ -47,7 +47,10 @@ fn handle(exe: &Path, db: Option<&Path>, body: &str) -> (u16, String) {
     }
 
     let mut cmd = Command::new(exe);
-    cmd.args(&request.args).env_remove("AEMON_REMOTE");
+    cmd.args(&request.args)
+        .env_remove("AEMON_REMOTE")
+        // An explicit non-remote spec also suppresses ~/.config/aemon/remote.
+        .args(["--remote", "local"]);
     if let Some(p) = db {
         cmd.arg("--db").arg(p);
     }

@@ -124,7 +124,9 @@ impl Cmd {
             .env_remove("OPENAI_MODEL")
             .env("AEMON_MODEL_CONFIG", config.path().join("missing.toml"))
             .env("AEMON_STACK", "")
-            .env("XDG_CONFIG_HOME", config.path());
+            .env("XDG_CONFIG_HOME", config.path())
+            // aemon's legacy remote and cache paths are HOME-relative, not XDG.
+            .env("HOME", config.path());
         Self {
             inner,
             _config: config,
