@@ -3,6 +3,7 @@
 # assets from earlier runs (a force-pushed tag re-runs the pipeline).
 # Usage: release-assets.sh <dist-dir>   (env: TOKEN, GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_REF_NAME)
 set -euo pipefail
+trap 'echo "FATAL: release-assets.sh line $LINENO (exit $?)" >&2' ERR
 dist="${1:?dist dir}"
 api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
 tag="${GITHUB_REF_NAME}"
