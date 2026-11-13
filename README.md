@@ -119,6 +119,21 @@ section** (the hit plus the rest of its page around it, labelled with `###` when
 into the next item), which is what actually answers the question. `search --md` does the
 same expansion inline (`--no-expand` disables it).
 
+## Remote access and authentication
+
+Local queries need no login. For remote queries, SSH uses your existing SSH keys.
+The HTTP server requires a shared random token; it will not start without one.
+The HTTP client reads the token automatically, so your normal search commands stay
+the same. Store it in the private file `~/.config/aemon/token` on both machines,
+or configure `AEMON_API_TOKEN_FILE` / `AEMON_API_TOKEN` through your secret manager.
+Use HTTPS for network access; plain HTTP is allowed by the client only on loopback.
+See [HTTP authentication setup](docs/JSON-API.md#http-transport).
+
+For integrations using `--json`, results now have a consistent outer object that
+names the command and database. For example, search results are in `result.hits`
+rather than a bare array. This affects scripts that parse JSON, not ordinary CLI
+usage. See the [JSON format and exit codes](docs/JSON-API.md).
+
 ## Ingestion quality
 
 - `<pre>` blocks are marked before flattening and emitted as ``` fences; a fence is never

@@ -4,11 +4,12 @@
 //! remote `aemon` prints:
 //!
 //!   `AEMON_REMOTE=ssh://sf`                 # ssh builder-host aemon <args>   (no daemon, no port)
-//!   `AEMON_REMOTE=http://sf:8099`           # needs `aemon serve` on sf
+//!   `AEMON_REMOTE=https://docs.example`   # authenticated HTTPS proxy to `serve`
 //!
 //! SSH is the default recommendation: authentication is already solved by your keys,
 //! nothing listens on a port, and a query costs one exec (~50–150 ms on a LAN).
-//! HTTP exists for the case where you want concurrency or a Tailscale-fronted endpoint.
+//! HTTP requires a shared bearer token; use HTTPS outside loopback. The client
+//! reads the same token configuration as `aemon serve`, without adding CLI flags.
 
 use anyhow::{bail, Context, Result};
 use std::process::{Command, Stdio};
@@ -90,15 +91,22 @@ fn shell_quote(word: &str) -> String {
 }
 
 fn run_http(base: &str, args: &[String]) -> Result<i32> {
-    let url = format!("{}/rpc", base.trim_end_matches('/'));
+    let url = crate::auth::remote_url(base)?;
+    let token = crate::auth::Token::load()?;
     let client = reqwest::blocking::Client::builder()
+        // Never forward credentials to a redirect target, even on the same host.
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_mins(5))
         .build()?;
     let resp = client
-        .post(&url)
+        .post(url.clone())
+        .bearer_auth(token.as_str())
         .json(&serde_json::json!({ "args": args }))
         .send()
         .with_context(|| format!("POST {url}"))?;
+    if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
+        bail!("HTTP authentication failed: configure the same token on the client and server");
+    }
     if !resp.status().is_success() {
         bail!("{url} -> HTTP {}", resp.status());
     }

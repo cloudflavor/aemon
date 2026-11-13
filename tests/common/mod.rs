@@ -120,6 +120,8 @@ impl Cmd {
         let mut inner = std::process::Command::new(program);
         inner
             .env_remove("AEMON_REMOTE")
+            .env_remove("AEMON_API_TOKEN")
+            .env_remove("AEMON_API_TOKEN_FILE")
             .env_remove("OPENAI_API_KEY")
             .env_remove("OPENAI_MODEL")
             .env("AEMON_MODEL_CONFIG", config.path().join("missing.toml"))

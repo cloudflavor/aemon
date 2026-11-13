@@ -1,7 +1,7 @@
 //! A small JSON endpoint that executes this binary's retrieval commands.
 //!
-//! There is no authentication: bind to loopback or a trusted network only. Workers
-//! share the listener; each request forks the CLI so HTTP and CLI behavior agree.
+//! Every endpoint requires a configured bearer token. Use loopback behind HTTPS
+//! for network access. Workers share the listener and fork the same CLI.
 
 use anyhow::{Context, Result};
 use serde::Deserialize;
@@ -49,6 +49,8 @@ fn handle(exe: &Path, db: Option<&Path>, body: &str) -> (u16, String) {
     let mut cmd = Command::new(exe);
     cmd.args(&request.args)
         .env_remove("AEMON_REMOTE")
+        .env_remove("AEMON_API_TOKEN")
+        .env_remove("AEMON_API_TOKEN_FILE")
         // An explicit non-remote spec also suppresses ~/.config/aemon/remote.
         .args(["--remote", "local"]);
     if let Some(p) = db {
@@ -73,11 +75,38 @@ fn respond(request: tiny_http::Request, status: u16, body: String) {
     if let Ok(header) = tiny_http::Header::from_bytes(b"Content-Type", b"application/json") {
         response.add_header(header);
     }
+    if status == 401 {
+        if let Ok(header) =
+            tiny_http::Header::from_bytes(b"WWW-Authenticate", b"Bearer realm=\"aemon\"")
+        {
+            response.add_header(header);
+        }
+    }
     let _ = request.respond(response);
 }
 
-fn worker(server: &tiny_http::Server, exe: &Path, db: Option<&Path>) {
+fn authorized(request: &tiny_http::Request, token: &crate::auth::Token) -> bool {
+    let mut headers = request
+        .headers()
+        .iter()
+        .filter(|h| h.field.equiv("Authorization"));
+    match (headers.next(), headers.next()) {
+        (Some(header), None) => token.accepts(header.value.as_str()),
+        _ => false,
+    }
+}
+
+fn worker(server: &tiny_http::Server, exe: &Path, db: Option<&Path>, token: &crate::auth::Token) {
     for mut request in server.incoming_requests() {
+        // Authenticate before routing, body parsing, or any command execution.
+        if !authorized(&request, token) {
+            respond(
+                request,
+                401,
+                error("authentication required: supply a valid bearer token"),
+            );
+            continue;
+        }
         if request.url() == "/health" {
             let _ = request.respond(tiny_http::Response::from_string("ok"));
             continue;
@@ -104,6 +133,8 @@ fn worker(server: &tiny_http::Server, exe: &Path, db: Option<&Path>) {
 }
 
 pub fn serve(bind: &str, db: Option<&Path>, jobs: usize) -> Result<()> {
+    // Fail closed: a missing/invalid credential must never create an open listener.
+    let token = crate::auth::Token::load()?;
     let server =
         tiny_http::Server::http(bind).map_err(|e| anyhow::anyhow!("cannot bind {bind}: {e}"))?;
     let workers = if jobs == 0 {
@@ -112,15 +143,15 @@ pub fn serve(bind: &str, db: Option<&Path>, jobs: usize) -> Result<()> {
         jobs
     };
     eprintln!(
-        "aemon serve on http://{bind} (db: {}, {workers} concurrent, read-only commands)",
+        "aemon serve on http://{bind} (db: {}, {workers} concurrent, bearer authentication, read-only commands)",
         db.map_or_else(|| "(default)".into(), |p| p.display().to_string())
     );
     let exe = std::env::current_exe().context("locating own binary")?;
     std::thread::scope(|scope| {
         for _ in 1..workers {
-            scope.spawn(|| worker(&server, &exe, db));
+            scope.spawn(|| worker(&server, &exe, db, &token));
         }
-        worker(&server, &exe, db);
+        worker(&server, &exe, db, &token);
     });
     Ok(())
 }

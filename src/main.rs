@@ -24,6 +24,7 @@
 //!   aemon audit                                 # is the corpus good for an LLM?
 
 mod apple;
+mod auth;
 mod crate_docs;
 mod crawl;
 mod decide;
@@ -610,6 +611,7 @@ fn main() -> Result<()> {
                         "bind": bind,
                         "jobs": jobs,
                         "read_only_commands": serve::READ_ONLY_COMMANDS,
+                        "authentication": { "required": true, "scheme": "bearer" },
                     }),
                 );
             } else {

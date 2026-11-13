@@ -10,9 +10,15 @@ Reporting commands emit a common envelope on stdout:
 }
 ```
 
-This replaces the previous bare-array/bare-object JSON output. Consumers must
-read command-specific fields under `result`. Human-readable output is unchanged
-apart from corrected freshness warnings and explicit failure exit codes.
+This changes the machine-readable format used by scripts, not how people type
+normal commands. For example, a script that previously read a search's JSON array
+now reads `response.result.hits`; `response.cmd` names the command and `response.db`
+identifies the database that answered. The built-in remote client forwards this
+output unchanged. No other production JSON-parsing consumers exist in this repo;
+external integrations need their own compatibility check.
+
+Human-readable output is unchanged apart from corrected freshness warnings and
+explicit failure exit codes.
 
 | Invocation | Fields under `result` |
 | --- | --- |
@@ -66,8 +72,38 @@ Argument parsing and other operational errors may also be nonzero; inspect stder
 ## HTTP transport
 
 `aemon serve --jobs 4` shares a listener across four workers; `--jobs 0` uses the
-available CPU count. There is no authentication: keep the listener on loopback or
-a trusted network.
+available CPU count. **Authentication is mandatory**, including `/health`.
+Missing, invalid or duplicate bearer credentials receive HTTP 401 before any
+command is parsed or executed. The server refuses to listen without a valid token.
+
+The server and HTTP client use the same credential sources, in priority order:
+
+1. `AEMON_API_TOKEN` (the token itself; useful for a secret manager).
+2. `AEMON_API_TOKEN_FILE` (a path to a private token file).
+3. `~/.config/aemon/token`.
+
+An explicitly configured empty/invalid value fails; it never silently falls back.
+A token is 32–512 ASCII letters, digits or `-._~+/=`. Generate a random secret;
+length alone does not make a chosen password secure. On Unix the file must have
+no group/other permissions (`chmod 600`). A single trailing newline is accepted.
+
+Create a token once, without overwriting an existing credential:
+
+```sh
+(umask 077; set -C; mkdir -p "$HOME/.config/aemon";
+ openssl rand -hex 32 > "$HOME/.config/aemon/token")
+```
+
+Securely provision the same token on the client and server. The CLI reads it
+automatically; normal query commands do not gain a token argument. Do not put the
+token in a URL or command-line flag. Tokens are never included in JSON reports,
+error messages, or server startup logs, and token environment variables are
+removed from the server's command subprocesses. Restart the server after rotation.
+
+Use loopback behind an HTTPS reverse proxy for network access. The CLI refuses
+to send a bearer token over non-loopback plain HTTP, and never follows redirects.
+SSH transport remains available and uses SSH keys, not this token. Raw API clients
+must send `Authorization: Bearer <token>` over a secure connection.
 
 `POST /rpc` accepts `{"args":["search","connect","--json"]}`. Its reply wraps
 CLI output as `{"stdout":"...","stderr":"...","code":0}`. Parse stdout again

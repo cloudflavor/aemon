@@ -36,6 +36,10 @@ fn every_json_verb_returns_the_same_envelope() {
             result(&v).is_object() || result(&v).is_array(),
             "{verb}: no result"
         );
+        if verb == "serve" {
+            assert_eq!(result(&v)["authentication"]["required"], true);
+            assert_eq!(result(&v)["authentication"]["scheme"], "bearer");
+        }
     }
 }
 
