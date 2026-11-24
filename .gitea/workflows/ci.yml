@@ -21,10 +21,9 @@ jobs:
           git checkout -q FETCH_HEAD
 
       - name: Build, lint, test
-        env:
-          CARGO_TARGET_DIR: \${HOME}/aemon-ci-target
         run: |
           set -euo pipefail
+          export CARGO_TARGET_DIR="$HOME/aemon-ci-target"
           echo "toolchain: $(rustc -V) · $(cargo -V)"
           python3 scripts/ci/test_mount_xcode_storage.py
           cargo build --workspace --locked

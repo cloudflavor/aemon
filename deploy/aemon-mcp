@@ -17,8 +17,8 @@ import subprocess
 import sys
 
 AEMON = os.environ.get("AEMON_BIN") or shutil.which("aemon") or os.path.expanduser("~/.local/bin/aemon")
-# sf (the corpus host) overrides AEMON_REMOTE=http://127.0.0.1:8099; other machines use ssh.
-REMOTE = os.environ.get("AEMON_REMOTE", "ssh://sf")
+# The corpus host sets AEMON_REMOTE=http://127.0.0.1:8099; other machines use ssh.
+REMOTE = os.environ.get("AEMON_REMOTE", "http://127.0.0.1:8099")
 TOKEN_FILE = os.environ.get("AEMON_TOKEN_FILE", os.path.expanduser("~/.config/aemon/token"))
 
 SERVER_INFO = {"name": "aemon", "version": "1.0.0"}

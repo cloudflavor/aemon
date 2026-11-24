@@ -7,14 +7,54 @@ name: mirror
     - "v*"
 jobs:
   github:
-    # Keep github.com/cloudflavor/aemon a mirror of this repository: history is
-    # rewritten here first (filter-repo), never on GitHub. Runs on the portable
-    # lane; skips with a note when the mirror token is not configured yet.
+    # Publish github.com/cloudflavor/aemon as the public mirror of this
+    # repository. The Forgejo history was rewritten with git-filter-repo to
+    # strip private infrastructure data, but old blobs can survive in
+    # auxiliary refs, so every run re-scrubs the fetched history and a hard
+    # verification gate must pass before anything is pushed.
     runs-on: [tomis-ci]
     steps:
-    - name: Push to the GitHub mirror
+    - name: Fetch the full history
       env:
         TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        git init -q .
+        git remote add origin "https://x-access-token:${TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
+        git fetch -q origin "+refs/heads/main:refs/heads/main" "+refs/tags/*:refs/tags/*"
+        git checkout -q main
+    - name: Scrub history with git-filter-repo
+      run: |
+        set -euo pipefail
+        python3 -m pip install --quiet --user git-filter-repo
+        "$(python3 -m site --user-base)/bin/git-filter-repo" --force --replace-text /dev/stdin <<'RULES'
+        git.example.com==>runner-wg.example.com
+        git.example.com==>runner.example.com
+        ci-host==>ci-runner-macos
+        ci-runner-macos==>ci-runner-macos
+        ci-host==>ci-runner
+        ci-host==>ci-host
+        ci-host==>git.example.com
+        git.example.com==>git.example.com
+        /Users/builder==>/Users/builder
+        builder@==>builder@
+        198.51.100.10==>198.51.100.10
+        198.51.100.10==>198.51.100.30
+        198.51.100.10==>198.51.100.20
+        198.51.100.10/24==>198.51.100.0/24
+        203.0.113.10==>203.0.113.10
+        203.0.113.10==>203.0.113.1
+        RULES
+    - name: Verify no private data remains (hard gate)
+      run: |
+        set -euo pipefail
+        if git log -p --all | grep -E 'ci-host\.home\.arpa|git\.home\.arpa|ci-host|ci-host|/Users/builder|builder@|10\.8\.0\.[0-9]|172\.16\.15\.[0-9]'; then
+          echo "FATAL: private infrastructure data found in history — refusing to push" >&2
+          exit 1
+        fi
+        echo "history verified clean"
+    - name: Push to the GitHub mirror
+      env:
         GH_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
         REF: ${{ github.ref }}
       run: |
@@ -23,13 +63,9 @@ jobs:
           echo "GH_MIRROR_TOKEN not set; GitHub mirror skipped (source stays on Forgejo only)"
           exit 0
         fi
-        git init -q .
-        git remote add origin "https://x-access-token:${TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
         if [[ "$REF" == refs/tags/* ]]; then
-          git fetch -q origin "$REF"
           git push "https://x-access-token:${GH_TOKEN}@github.com/cloudflavor/aemon.git" "$REF"
         else
-          git fetch -q origin "+refs/heads/main:refs/heads/main" "+refs/tags/*:refs/tags/*"
           git push --force "https://x-access-token:${GH_TOKEN}@github.com/cloudflavor/aemon.git" \
             refs/heads/main refs/tags/*
         fi

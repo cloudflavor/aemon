@@ -84,7 +84,7 @@ jobs:
       env:
         TOKEN: ${{ github.token }}
         GH_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
-        GITHUB_REF_NAME: ${{ github.ref_name }}
+        GITHUB_REF_NAME: ${{ github.event.inputs.tag || github.ref_name }}
       run: |
         set -euo pipefail
         if [ -z "$GH_TOKEN" ]; then
@@ -92,22 +92,28 @@ jobs:
           exit 0
         fi
         api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
-        assets=$(curl -sk "${api}/releases/tags/${GITHUB_REF_NAME}" -H "Authorization: token ${TOKEN}" |
+        assets=$(curl -s "${api}/releases/tags/${GITHUB_REF_NAME}" -H "Authorization: token ${TOKEN}" |
           python3 -c 'import sys,json; [print(a["browser_download_url"]) for a in json.load(sys.stdin).get("assets",[])]')
         [ -n "$assets" ] || { echo "no Forgejo release assets found for ${GITHUB_REF_NAME}"; exit 1; }
         git init -q .
         git remote add origin "https://x-access-token:${TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
         git fetch -q origin "refs/tags/${GITHUB_REF_NAME}"
         git push "https://x-access-token:${GH_TOKEN}@github.com/cloudflavor/aemon.git" "refs/tags/${GITHUB_REF_NAME}"
-        rel=$(curl -s -X POST "https://api.github.com/repos/cloudflavor/aemon/releases" \
-          -H "Authorization: Bearer ${GH_TOKEN}" -H "Content-Type: application/json" \
-          -d "{\"tag_name\":\"${GITHUB_REF_NAME}\",\"name\":\"aemon ${GITHUB_REF_NAME}\"}")
-        id=$(printf '%s' "$rel" | python3 -c 'import sys,json,re; t=sys.stdin.read(); m=re.search(r"\"id\":([0-9]+)",t); print(m.group(1) if m else "")')
+        # Idempotent: reuse the GitHub release for this tag when one exists.
+        rel=$(curl -s "https://api.github.com/repos/cloudflavor/aemon/releases/tags/${GITHUB_REF_NAME}" \
+          -H "Authorization: Bearer ${GH_TOKEN}")
+        id=$(printf '%s' "$rel" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("id") or "")' 2>/dev/null || true)
+        if [ -z "$id" ]; then
+          rel=$(curl -s -X POST "https://api.github.com/repos/cloudflavor/aemon/releases" \
+            -H "Authorization: Bearer ${GH_TOKEN}" -H "Content-Type: application/json" \
+            -d "{\"tag_name\":\"${GITHUB_REF_NAME}\",\"name\":\"aemon ${GITHUB_REF_NAME}\"}")
+          id=$(printf '%s' "$rel" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("id") or "")')
+        fi
         [ -n "$id" ] || { echo "github release create failed:"; printf '%s\n' "$rel"; exit 1; }
         mkdir dist && cd dist
         for url in $assets; do
           file=${url##*/}
-          curl -skL -H "Authorization: token ${TOKEN}" -o "$file" "$url"
+          curl -sL -H "Authorization: token ${TOKEN}" -o "$file" "$url"
           curl -s -X POST "https://uploads.github.com/repos/cloudflavor/aemon/releases/${id}/assets?name=${file}" \
             -H "Authorization: Bearer ${GH_TOKEN}" -H "Content-Type: application/octet-stream" \
             --data-binary "@${file}" | python3 -c 'import sys,json; d=json.load(sys.stdin); print("uploaded", d.get("name") or d)'

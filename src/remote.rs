@@ -3,7 +3,7 @@
 //! Two transports, both of which simply forward the command line and return what the
 //! remote `aemon` prints:
 //!
-//!   `AEMON_REMOTE=ssh://sf`                 # ssh builder-host aemon <args>   (no daemon, no port)
+//!   `AEMON_REMOTE=ssh://docs-host`           # ssh docs-host aemon <args>   (no daemon, no port)
 //!   `AEMON_REMOTE=https://docs.example`   # authenticated HTTPS proxy to `serve`
 //!
 //! SSH is the default recommendation: authentication is already solved by your keys,

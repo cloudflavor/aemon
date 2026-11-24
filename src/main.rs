@@ -456,7 +456,7 @@ fn read_default_remote() -> Option<String> {
 
 fn main() -> Result<()> {
     // Remote mode: forward the command line to the machine that owns the database.
-    // `--remote ssh://sf` or AEMON_REMOTE, so the Mac only ever runs the client.
+    // `--remote ssh://docs-host` or AEMON_REMOTE, so the Mac only ever runs the client.
     let mut argv: Vec<String> = std::env::args().skip(1).collect();
     let mut remote_spec = std::env::var("AEMON_REMOTE")
         .ok()

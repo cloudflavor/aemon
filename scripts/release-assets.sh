@@ -8,14 +8,17 @@ dist="${1:?dist dir}"
 api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
 tag="${GITHUB_REF_NAME}"
 
-json_id() { python3 -c 'import sys,json,re; t=sys.stdin.read(); m=re.search(r"\"id\":([0-9]+)",t); print(m.group(1) if m else "")'; }
+json_id() { python3 -c 'import sys,json; print(json.load(sys.stdin).get("id") or "")'; }
 
-rel=$(curl -s -X POST "${api}/releases" \
-  -H "Authorization: token ${TOKEN}" -H "Content-Type: application/json" \
-  -d "{\"tag_name\":\"${tag}\",\"name\":\"aemon ${tag}\"}")
+# Idempotent: re-runs after a partial failure must reuse the existing release
+# instead of failing on an already-created tag.
+rel=$(curl -s "${api}/releases/tags/${tag}" -H "Authorization: token ${TOKEN}")
 id=$(printf '%s' "$rel" | json_id)
 if [ -z "$id" ]; then
-  id=$(curl -sk "${api}/releases/tags/${tag}" -H "Authorization: token ${TOKEN}" | json_id)
+  rel=$(curl -s -X POST "${api}/releases" \
+    -H "Authorization: token ${TOKEN}" -H "Content-Type: application/json" \
+    -d "{\"tag_name\":\"${tag}\",\"name\":\"aemon ${tag}\"}")
+  id=$(printf '%s' "$rel" | json_id)
 fi
 [ -n "$id" ] || { echo "release create failed:"; printf '%s\n' "$rel"; exit 1; }
 echo "release id ${id}"
@@ -47,7 +50,7 @@ PY
 
 assetsjson=$(mktemp)
 
-curl -sk "${api}/releases/${id}/assets" -H "Authorization: ${PURGE_AUTH}" > "$assetsjson"
+curl -s "${api}/releases/${id}/assets" -H "Authorization: ${PURGE_AUTH}" > "$assetsjson"
 
 matchlist=$(mktemp)
 
@@ -59,7 +62,7 @@ for a in json.load(open(sys.argv[1])):
         print(a["id"])' "$assetsjson" > "$matchlist"
 
 while read -r a; do
-  code=$(curl -sk -o /dev/null -w '%{http_code}' -X DELETE "${api}/releases/${id}/assets/${a}" -H "Authorization: ${PURGE_AUTH}")
+  code=$(curl -s -o /dev/null -w "%{http_code}" -X DELETE "${api}/releases/${id}/assets/${a}" -H "Authorization: ${PURGE_AUTH}")
   echo "deleted asset ${a}: HTTP ${code}"
 done < "$matchlist"
 

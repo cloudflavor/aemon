@@ -16,7 +16,8 @@ api_key_file = "~/.config/aemon/ollama.key"
 [models.local]
 provider = "strata"
 model = "qwen3.8-flash-next-iq3_s"
-base_url = "http://strata-host:8082"
+# Point this at your own inference server.
+base_url = "http://inference.internal:8082"
 api_key_file = "~/.config/aemon/strata.key"
 
 [models.llama]
