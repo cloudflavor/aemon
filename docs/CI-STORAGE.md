@@ -3,7 +3,7 @@
 ## Failure and cause
 
 Aemon run 311 failed before checkout with
-`mkdir /Volumes/XcodeBuilds/vicp: permission denied`. Workflow steps cannot fix a
+`mkdir /Volumes/XcodeBuilds/<user>: permission denied`. Workflow steps cannot fix a
 workspace that the host executor cannot create.
 
 The registered external disk image remained attached after its backing drive

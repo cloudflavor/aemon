@@ -49,7 +49,8 @@ def initialize(drive, config):
     try:
         volume = info(temporary)
         (temporary / '.metadata_never_index').touch()
-        root = temporary / 'vicp'
+        user_root = Path(os.environ.get('XCODE_STORAGE_USER') or os.getlogin())
+        root = temporary / user_root
         folders = {'DerivedData', 'Archives', 'SwiftPM', 'Runner', 'Projects/tomis/build',
                    'TemporaryBuilds/tomis-dd', 'TemporaryBuilds/tomis-dd-device',
                    'TemporaryBuilds/tomis-native-ui-dd', 'TemporaryBuilds/tomis-retirement-derived',
@@ -58,7 +59,7 @@ def initialize(drive, config):
         if log.exists():
             for line in log.read_text().splitlines():
                 destination = Path(json.loads(line)['destination'])
-                folders.add(str(destination.relative_to(MOUNT / 'vicp')))
+                folders.add(str(destination.relative_to(MOUNT / user_root)))
         for folder in folders:
             (root / folder).mkdir(parents=True, exist_ok=True)
         root.chmod(0o700)

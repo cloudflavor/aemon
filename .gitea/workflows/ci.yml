@@ -16,13 +16,13 @@ jobs:
           SHA="${GITHUB_SHA:-${GITEA_SHA:-}}"
           [ -n "$SHA" ] || { echo "no sha in env (GITHUB_SHA/GITEA_SHA)"; exit 1; }
           git init -q .
-          git remote add origin "https://x-access-token:${TOKEN}@git.example.com/cloudflavor/aemon.git"
+          git remote add origin "https://x-access-token:${TOKEN}@${GITHUB_SERVER_URL#https://}/cloudflavor/aemon.git"
           git fetch --depth 1 origin "$SHA"
           git checkout -q FETCH_HEAD
 
       - name: Build, lint, test
         env:
-          CARGO_TARGET_DIR: /Users/builder/aemon-ci-target
+          CARGO_TARGET_DIR: \${HOME}/aemon-ci-target
         run: |
           set -euo pipefail
           echo "toolchain: $(rustc -V) · $(cargo -V)"

@@ -16,7 +16,7 @@ api_key_file = "~/.config/aemon/ollama.key"
 [models.local]
 provider = "strata"
 model = "qwen3.8-flash-next-iq3_s"
-base_url = "http://198.51.100.20:8082"
+base_url = "http://strata-host:8082"
 api_key_file = "~/.config/aemon/strata.key"
 
 [models.llama]

@@ -10,7 +10,7 @@
 
 set -eu
 
-REMOTE_HOST="${AEMON_REMOTE_HOST:-builder@198.51.100.20}"
+REMOTE_HOST="${AEMON_REMOTE_HOST:-user@corpus-host}"
 PREFIX="${AEMON_PREFIX:-$HOME/.local/bin}"
 
 say() { printf '\033[1m%s\033[0m\n' "$*"; }

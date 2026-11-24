@@ -5,7 +5,7 @@ edition = "2021"
 description = "Local documentation corpus with SQLite/FTS5 retrieval and model-assisted routing"
 license = "Apache-2.0"
 authors = ["CloudFlavor GmbH <info@cloudflavor.io>"]
-repository = "https://git.example.com/cloudflavor/aemon"
+homepage = "https://cloudflavor.io"
 readme = "README.md"
 
 [dependencies]

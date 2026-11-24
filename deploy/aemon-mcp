@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Minimal MCP (stdio) bridge for the aemon documentation corpus.
+
+Exposes three tools over JSON-RPC 2.0 on stdin/stdout, one message per line:
+  docs_search   full-text search across the local corpora
+  docs_outline  compact hit list (id, library, title, size) to pick from
+  docs_get      print one entry by id, budgeted in tokens
+
+Transport to the corpus is `aemon --remote http://127.0.0.1:8099`; the bearer
+token comes from ~/.config/aemon/token (mode 600). No model calls happen here.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+AEMON = os.environ.get("AEMON_BIN") or shutil.which("aemon") or os.path.expanduser("~/.local/bin/aemon")
+# sf (the corpus host) overrides AEMON_REMOTE=http://127.0.0.1:8099; other machines use ssh.
+REMOTE = os.environ.get("AEMON_REMOTE", "ssh://sf")
+TOKEN_FILE = os.environ.get("AEMON_TOKEN_FILE", os.path.expanduser("~/.config/aemon/token"))
+
+SERVER_INFO = {"name": "aemon", "version": "1.0.0"}
+
+TOOLS = [
+    {
+        "name": "docs_search",
+        "description": (
+            "Search the local documentation corpus (970+ corpora: C/C++, CUDA, Rust, Python, "
+            "PyTorch, Transformers/PEFT/TRL, llama.cpp, uv, docker, kubernetes, ...). "
+            "Returns ranked chunks with corpus name and title. This replaces Context7 for "
+            "library/API questions covered by the corpus."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "what to look up, one concept per call"},
+                "corpus": {"type": "string", "description": "optional corpus filter, e.g. cuda-ptx, pytorch~2.14, peft-docs"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5},
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "docs_outline",
+        "description": (
+            "Compact list of candidate hits (id, library, section, title, size) for a query. "
+            "Use before docs_get to pick the right entry without pulling full text."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "corpus": {"type": "string"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 40, "default": 15},
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "docs_get",
+        "description": "Print one corpus entry (expanded to its section) by id from docs_outline.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "budget": {"type": "integer", "minimum": 200, "maximum": 8000, "default": 2000},
+            },
+            "required": ["id"],
+        },
+    },
+]
+
+
+def token():
+    try:
+        with open(TOKEN_FILE) as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def run_aemon(args):
+    cmd = [AEMON, "--remote", REMOTE, *args, "--json"]
+    env = dict(os.environ)
+    tok = token()
+    if tok:
+        env["AEMON_API_TOKEN"] = tok
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=env)
+    except (subprocess.TimeoutExpired, FileNotFoundError) as e:
+        return {"ok": False, "text": f"aemon bridge error: {e}"}
+    out = p.stdout.strip()
+    if p.returncode != 0 and not out:
+        return {"ok": False, "text": f"aemon failed (exit {p.returncode}): {p.stderr.strip()}"}
+    try:
+        data = json.loads(out)
+    except json.JSONDecodeError:
+        return {"ok": True, "text": out[:8000]}
+    return {"ok": p.returncode == 0 or bool(data.get("result")), "data": data}
+
+
+def fmt_hits(payload):
+    res = payload.get("data", {}).get("result") or {}
+    hits = res.get("hits") or []
+    if not hits:
+        note = payload.get("text") or "no results"
+        return f"{note}\nhint: try docs_outline, a different corpus name (docs_search with query=corpus list via ls), or fewer words."
+    lines = []
+    for h in hits:
+        corpus = h.get("doc") or h.get("library", "?")
+        title = h.get("title") or ""
+        ident = h.get("id", "")
+        body = re.sub(r"\s+", " ", h.get("snippet") or "")
+        fresh = (h.get("freshness") or {}).get("stale")
+        tag = " STALE" if fresh else ""
+        lines.append(f"[{corpus}]{tag} id={ident} {title}\n  {body[:700]}")
+    return "\n\n".join(lines)[:12000]
+
+
+def fmt_outline(payload):
+    res = payload.get("data", {}).get("result") or {}
+    rows = res.get("hits") or []
+    if not rows:
+        return payload.get("text") or "no candidates"
+    lines = [f"{r.get('id','?'):>9}  {str(r.get('doc') or r.get('library','?')):<24} {str(r.get('title',''))[:80]}  ({r.get('body_chars','?')} ch)" for r in rows]
+    return "\n".join(lines)[:6000]
+
+
+def fmt_get(payload):
+    data = payload.get("data", {})
+    res = data.get("result") or {}
+    text = res.get("body") or json.dumps(res)[:8000]
+    head = f"[{res.get('doc') or res.get('corpus','?')}] {res.get('title','')} (id {res.get('id','?')})\n"
+    return (head + str(text))[:12000]
+
+
+def call_tool(name, args):
+    if name == "docs_search":
+        a = ["search", args["query"], "-n", str(args.get("limit", 5))]
+        if args.get("corpus"):
+            a += ["-d", args["corpus"]]
+        return fmt_hits(run_aemon(a))
+    if name == "docs_outline":
+        a = ["outline", args["query"], "-n", str(args.get("limit", 15))]
+        if args.get("corpus"):
+            a += ["-d", args["corpus"]]
+        return fmt_outline(run_aemon(a))
+    if name == "docs_get":
+        a = ["get", str(args["id"]), "--budget", str(args.get("budget", 2000))]
+        return fmt_get(run_aemon(a))
+    return f"unknown tool: {name}"
+
+
+def send(msg):
+    sys.stdout.write(json.dumps(msg) + "\n")
+    sys.stdout.flush()
+
+
+def main():
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        rid, method = req.get("id"), req.get("method")
+        params = req.get("params") or {}
+        if method == "initialize":
+            send({"jsonrpc": "2.0", "id": rid, "result": {
+                "protocolVersion": params.get("protocolVersion", "2024-11-05"),
+                "capabilities": {"tools": {}},
+                "serverInfo": SERVER_INFO}})
+        elif method in ("notifications/initialized", "initialized"):
+            pass
+        elif method == "ping":
+            send({"jsonrpc": "2.0", "id": rid, "result": {}})
+        elif method == "tools/list":
+            send({"jsonrpc": "2.0", "id": rid, "result": {"tools": TOOLS}})
+        elif method == "tools/call":
+            text = call_tool(params.get("name"), params.get("arguments") or {})
+            send({"jsonrpc": "2.0", "id": rid, "result": {
+                "content": [{"type": "text", "text": text}],
+                "isError": text.startswith(("aemon bridge error", "aemon failed", "no results", "unknown tool"))}})
+        elif method in ("resources/list", "prompts/list"):
+            key = method.split("/")[0]
+            send({"jsonrpc": "2.0", "id": rid, "result": {key: []}})
+        elif rid is not None:
+            send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"method not found: {method}"}})
+
+
+if __name__ == "__main__":
+    main()
