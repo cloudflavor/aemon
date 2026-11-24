@@ -77,7 +77,7 @@ jobs:
     # mirrors the tag and uploads the same assets to the GitHub release. Skipped
     # (with a note) until GH_MIRROR_TOKEN is configured.
     needs: [build-macos, build-linux]
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
     runs-on: [tomis-ci]
     steps:
     - name: Publish binaries to the GitHub mirror release
