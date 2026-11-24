@@ -1,12 +1,14 @@
 name: ci
-"on":
+'on':
   pull_request:
     branches:
     - "**"
 
 jobs:
   check:
-    runs-on: macos
+    # The tomis-ci Linux container is the always-available runner; the macOS
+    # lane only comes up when that machine is awake. Keep this lane portable.
+    runs-on: [tomis-ci]
     steps:
       - name: Checkout
         env:
@@ -16,7 +18,7 @@ jobs:
           SHA="${GITHUB_SHA:-${GITEA_SHA:-}}"
           [ -n "$SHA" ] || { echo "no sha in env (GITHUB_SHA/GITEA_SHA)"; exit 1; }
           git init -q .
-          git remote add origin "https://x-access-token:${TOKEN}@${GITHUB_SERVER_URL#https://}/cloudflavor/aemon.git"
+          git remote add origin "https://x-access-token:${TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
           git fetch --depth 1 origin "$SHA"
           git checkout -q FETCH_HEAD
 
@@ -25,7 +27,10 @@ jobs:
           set -euo pipefail
           export CARGO_TARGET_DIR="$HOME/aemon-ci-target"
           echo "toolchain: $(rustc -V) · $(cargo -V)"
-          python3 scripts/ci/test_mount_xcode_storage.py
+          case "$(uname -s)" in
+            Darwin) python3 scripts/ci/test_mount_xcode_storage.py ;;
+            *) echo "storage recovery test skipped on $(uname -s) (macOS-only)" ;;
+          esac
           cargo build --workspace --locked
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked
