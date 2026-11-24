@@ -72,3 +72,43 @@ jobs:
         CARGO_TARGET_DIR: /tmp/ci-target-linux
       run: "set -euo pipefail\nexport GITHUB_REF_NAME=\"$RELEASE_TAG\"\n\n        command -v zig || { echo \"zig not found on runner; cannot cross-compile linux-gnu\"; exit 1; }\n\n        WRAPPER=\"$HOME/aemon-ci-zigcc.sh\"\n\n        printf '%s\\n' '#!/bin/sh' 'args=\"\"' 'for a in \"$@\"; do case \"$a\" in --target=*) continue;; esac; args=\"$args \\\"$a\\\"\"; done' 'eval \"exec zig cc --target=x86_64-linux-gnu.2.17 $args\"' > \"$WRAPPER\"\n\n        chmod +x \"$WRAPPER\"\n\n        LINK=\"$HOME/aemon-ci-ziglink.sh\"\n\n        printf '%s\\n' '#!/bin/sh' 'args=\"\"' 'for a in \"$@\"; do args=\"$args \\\"$a\\\"\"; done' 'eval \"exec zig cc --target=x86_64-linux-gnu.2.17 $args\"' > \"$LINK\"\n\n        chmod +x \"$LINK\"\n\n        rustup target add x86_64-unknown-linux-gnu\n\n        export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=\"$LINK\"\n\n        export CC_x86_64_unknown_linux_gnu=\"$WRAPPER\"\n\n        export CXX_x86_64_unknown_linux_gnu=\"$WRAPPER\"\n\n        export ASM_x86_64_unknown_linux_gnu=\"$WRAPPER\"\n\n\
         \        export AR_x86_64_unknown_linux_gnu=\"zig ar\"\n\n        cargo build --release --target x86_64-unknown-linux-gnu\n\n        file /tmp/ci-target-linux/x86_64-unknown-linux-gnu/release/aemon\n\n        mkdir -p dist\n\n        tar -C /tmp/ci-target-linux/x86_64-unknown-linux-gnu/release -czf dist/aemon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz aemon\n\n        ( cd dist && sha256sum aemon-*.tar.gz > aemon-x86_64-unknown-linux-gnu-checksums.txt )\n\n        ls -la dist/\n\n        bash \"$PWD/scripts/release-assets.sh\" dist"
+  publish-github:
+    # Binaries are built and attached to the Forgejo release above; this job
+    # mirrors the tag and uploads the same assets to the GitHub release. Skipped
+    # (with a note) until GH_MIRROR_TOKEN is configured.
+    needs: [build-macos, build-linux]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: [tomis-ci]
+    steps:
+    - name: Publish binaries to the GitHub mirror release
+      env:
+        TOKEN: ${{ github.token }}
+        GH_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
+        GITHUB_REF_NAME: ${{ github.ref_name }}
+      run: |
+        set -euo pipefail
+        if [ -z "$GH_TOKEN" ]; then
+          echo "GH_MIRROR_TOKEN not set; GitHub publication skipped (bins stay on Forgejo only)"
+          exit 0
+        fi
+        api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
+        assets=$(curl -sk "${api}/releases/tags/${GITHUB_REF_NAME}" -H "Authorization: token ${TOKEN}" |
+          python3 -c 'import sys,json; [print(a["browser_download_url"]) for a in json.load(sys.stdin).get("assets",[])]')
+        [ -n "$assets" ] || { echo "no Forgejo release assets found for ${GITHUB_REF_NAME}"; exit 1; }
+        git init -q .
+        git remote add origin "https://x-access-token:${TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
+        git fetch -q origin "refs/tags/${GITHUB_REF_NAME}"
+        git push "https://x-access-token:${GH_TOKEN}@github.com/cloudflavor/aemon.git" "refs/tags/${GITHUB_REF_NAME}"
+        rel=$(curl -s -X POST "https://api.github.com/repos/cloudflavor/aemon/releases" \
+          -H "Authorization: Bearer ${GH_TOKEN}" -H "Content-Type: application/json" \
+          -d "{\"tag_name\":\"${GITHUB_REF_NAME}\",\"name\":\"aemon ${GITHUB_REF_NAME}\"}")
+        id=$(printf '%s' "$rel" | python3 -c 'import sys,json,re; t=sys.stdin.read(); m=re.search(r"\"id\":([0-9]+)",t); print(m.group(1) if m else "")')
+        [ -n "$id" ] || { echo "github release create failed:"; printf '%s\n' "$rel"; exit 1; }
+        mkdir dist && cd dist
+        for url in $assets; do
+          file=${url##*/}
+          curl -skL -H "Authorization: token ${TOKEN}" -o "$file" "$url"
+          curl -s -X POST "https://uploads.github.com/repos/cloudflavor/aemon/releases/${id}/assets?name=${file}" \
+            -H "Authorization: Bearer ${GH_TOKEN}" -H "Content-Type: application/octet-stream" \
+            --data-binary "@${file}" | python3 -c 'import sys,json; d=json.load(sys.stdin); print("uploaded", d.get("name") or d)'
+        done

@@ -399,8 +399,8 @@ Two supported routes:
 # on the Mac, from a checkout — checks the toolchain, builds, ad-hoc signs, installs
 sh scripts/install-macos.sh
 
-# or take a prebuilt binary from a release once this repository is published
-curl -LO https://git.example.com/cloudflavor/aemon/releases/download/v0.2.0/aemon-v0.2.0-aarch64-apple-darwin.tar.gz
+# or take a prebuilt binary from the GitHub mirror release
+curl -LO https://github.com/cloudflavor/aemon/releases/download/v0.2.0/aemon-v0.2.0-aarch64-apple-darwin.tar.gz
 tar -xzf aemon-*.tar.gz && xattr -d com.apple.quarantine aemon 2>/dev/null; ./aemon --version
 ```
 

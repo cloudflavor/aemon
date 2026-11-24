@@ -1,0 +1,35 @@
+name: mirror
+"on":
+  push:
+    branches:
+    - main
+    tags:
+    - "v*"
+jobs:
+  github:
+    # Keep github.com/cloudflavor/aemon a mirror of this repository: history is
+    # rewritten here first (filter-repo), never on GitHub. Runs on the portable
+    # lane; skips with a note when the mirror token is not configured yet.
+    runs-on: [tomis-ci]
+    steps:
+    - name: Push to the GitHub mirror
+      env:
+        TOKEN: ${{ github.token }}
+        GH_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
+        REF: ${{ github.ref }}
+      run: |
+        set -euo pipefail
+        if [ -z "$GH_TOKEN" ]; then
+          echo "GH_MIRROR_TOKEN not set; GitHub mirror skipped (source stays on Forgejo only)"
+          exit 0
+        fi
+        git init -q .
+        git remote add origin "https://x-access-token:${TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
+        if [[ "$REF" == refs/tags/* ]]; then
+          git fetch -q origin "$REF"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/cloudflavor/aemon.git" "$REF"
+        else
+          git fetch -q origin "+refs/heads/main:refs/heads/main" "+refs/tags/*:refs/tags/*"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/cloudflavor/aemon.git" \
+            refs/heads/main refs/tags/*
+        fi
