@@ -2,3 +2,6 @@ target/
 *.log
 __pycache__/
 *.pyc
+
+# Release artifacts built locally or by scripts/release-assets.sh
+dist/
