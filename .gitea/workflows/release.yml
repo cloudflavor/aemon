@@ -100,7 +100,11 @@ jobs:
         tail -60 "$LOGF"
   build-linux:
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.platform == 'all' || github.event.inputs.platform == 'linux' }}
-    runs-on: macos
+    # Portable lane: the runner image is Linux and ships zig, so the linux artifacts
+    # do not compete for the macOS label. Both linux arches cross-compile here with
+    # the same zig recipe the macOS runner used (docs/ci-linux-cross.md); only the
+    # two darwin artifacts genuinely need Apple's SDK.
+    runs-on: [tomis-ci]
     env:
       CARGO_TARGET_DIR: /tmp/ci-target-linux
     steps:
@@ -119,8 +123,21 @@ jobs:
         set -euo pipefail
         export GITHUB_REF_NAME="$RELEASE_TAG"
 
-        command -v zig >/dev/null || {
-          echo "zig not found on runner; cannot cross-compile the linux artifacts"; exit 1; }
+        # The portable image has no zig, and hand-installing a toolchain on a shared
+        # runner is not an option. Fetch the pinned release and verify it against the
+        # published SHA-256: an unverified download in a release lane is a supply-chain
+        # hole, and the checksum comes from ziglang.org, not from this repository.
+        ZIG_VERSION=0.13.0
+        ZIG_SHA256=d45312e61ebcc48032b77bc4cf7fd6915c11fa16e4aad116b66c9468211230ea
+        if ! command -v zig >/dev/null 2>&1; then
+          curl -fsSL -o /tmp/zig.tar.xz \
+            "https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${ZIG_VERSION}.tar.xz"
+          echo "${ZIG_SHA256}  /tmp/zig.tar.xz" | sha256sum -c -
+          mkdir -p /tmp/zig-${ZIG_VERSION}
+          tar -xf /tmp/zig.tar.xz -C /tmp/zig-${ZIG_VERSION} --strip-components=1
+          export PATH="/tmp/zig-${ZIG_VERSION}:$PATH"
+        fi
+        zig version
 
         # One function, two arches. zig rejects rustc's target triples
         # (UnknownOperatingSystem), so each wrapper strips --target and injects
