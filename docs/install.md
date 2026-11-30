@@ -4,7 +4,14 @@
 
 Releases are published on the GitHub mirror and on the Forgejo instance. Each release
 carries one tarball per platform, a `.dmg` for each macOS platform, and a per-platform
-`sha256` file:
+`sha256` file.
+
+> Until the repository is public, GitHub answers
+> `/releases/download/<tag>/<file>` with **404 for everyone**, the owner included, and
+> the release assets have to be fetched through the authenticated API:
+> `gh release download v<version> -R cloudflavor/aemon`. The artifacts themselves are
+> correct and their checksums verify; only the unauthenticated download route is gated
+> by repository visibility.
 
 | platform | artifact | minimum |
 |---|---|---|

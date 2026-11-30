@@ -122,7 +122,17 @@ for a in json.load(sys.stdin):
     | while read -r stale; do
         [ -n "$stale" ] || continue
         curl -s -o /dev/null -X DELETE "${assets_api}/${stale}" -H "${gh_auth}"
-        echo "removed stale ${file} (${stale})"
+        # Wait for the deletion to take effect. The release's asset *list* is cached
+        # for minutes, so it still shows the deleted name and an upload in that window
+        # is answered "already exists"; the single-asset endpoint is not cached, so
+        # its 404 is the real signal.
+        for _ in $(seq 1 30); do
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            "https://api.github.com/repos/${gh_repo}/releases/assets/${stale}" -H "${gh_auth}")
+          [ "$code" = "404" ] && break
+          sleep 2
+        done
+        echo "removed ${file} (${stale})"
       done
   # Uploads go to a different host from the rest of the API: posting an asset to
   # api.github.com/.../assets answers 404.
