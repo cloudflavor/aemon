@@ -355,8 +355,11 @@ jobs:
           done
           # The build job uploaded this seconds ago and an attachment URL 404s until
           # storage settles; the helper re-lists and retries, checking every body
-          # against the size the API reports.
-          python3 scripts/fetch-release-asset.py "$file" "$want" dist
+          # against the size the API reports. It is fetched from the same tag rather
+          # than a checkout: this job deliberately works from /tmp only.
+          curl -s "$api/raw/scripts/fetch-release-asset.py?ref=${GITHUB_REF_NAME}" \
+            -H "Authorization: token ${TOKEN}" > /tmp/fetch-release-asset.py
+          python3 /tmp/fetch-release-asset.py "$file" "$want" dist
           size=$want
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
             "https://uploads.github.com/repos/cloudflavor/aemon/releases/${id}/assets?name=${file}" \
