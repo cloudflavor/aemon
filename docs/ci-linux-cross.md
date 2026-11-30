@@ -1,14 +1,17 @@
 # Linux cross-build on the macOS runner (release.yml `build-linux`)
 
-The linux-gnu artifacts are cross-compiled on the macOS runner with **zig as the
-cross toolchain**. This configuration is load-bearing; each bullet below was a
-real failure mode in the v0.3.0 iteration. Do not "simplify" it back.
+The linux-gnu artifacts (`x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`)
+are cross-compiled on the macOS runner with **zig as the cross toolchain**.
+
+This configuration is load-bearing; each bullet below was a real failure mode in the
+v0.3.0 iteration. Do not "simplify" it back.
 
 ## Working recipe (release.yml)
 
-1. **CC/CXX/ASM wrapper** (`$HOME/aemon-ci-zigcc.sh`): strips rustc's
-   `--target=x86_64-unknown-linux-gnu` and injects zig's own triple
-   `x86_64-linux-gnu.2.17`. Zig rejects rust target triples
+1. **CC/CXX/ASM wrapper** (`$HOME/aemon-ci-zigcc-<arch>.sh`, one per arch): strips
+   rustc's `--target=<arch>-unknown-linux-gnu` and injects zig's own triple
+   `<arch>-linux-gnu.2.17`. The same recipe serves `x86_64` and `aarch64`; both are
+   produced by one `build_gnu` shell function in the job. Zig rejects rust target triples
    (`UnknownOperatingSystem`). Args are re-quoted and replayed with `eval` — a
    bare `$filtered` expansion word-splits quoted args like `-I zstd/lib/` into
    bogus filenames ("no such file or directory: \"-I\"").
@@ -37,9 +40,10 @@ Rules for `scripts/release-assets.sh` and any CI-called script:
 ## ELF gate before upload
 
 The linux job cross-compiles on macOS; a silent fallback would label Mach-O as
-linux-gnu. `release-assets.sh` extracts each linux tarball's payload and checks
-the magic (`7f454c46`) with python — not `od | head` (see pipe rule). A bad
-magic fails the job before any asset is uploaded.
+linux-gnu. `release-assets.sh` extracts each linux tarball's payload and reads it with
+python — not `od | head` (see pipe rule) — checking both the ELF magic (`7f454c46`) and
+`e_machine` (offset 18: 62 = x86_64, 183 = aarch64), so an x86_64 build cannot be
+uploaded under an aarch64 name. A mismatch fails the job before any asset is uploaded.
 
 ## Asset purge semantics
 
@@ -70,7 +74,8 @@ tea actions workflows dispatch release.yml --repo cloudflavor/aemon \
 ```
 
 Only retry the failed platform; this avoids replacing successful assets from the
-other job. The selected tag is passed to artifact naming and publication scripts.
+other job. `publish-github` is gated on `!cancelled()` and not on both build jobs
+succeeding, precisely so that a single-platform retry still publishes its assets. The selected tag is passed to artifact naming and publication scripts.
 The macOS binary's version check uses `--remote local` so a runner owner's default
 remote cannot redirect it or require remote credentials. Never weaken HTTP auth or
 change the owner's client configuration to make a packaging check pass.
@@ -80,4 +85,5 @@ change the owner's client configuration to make a packaging check pass.
 Force-moving `v0.3.0` re-runs the release and duplicates everything. After a
 successful retag: delete stale rc/alpha **tags** (`git push origin --delete
 refs/tags/...`) and their **releases** via the API; keep exactly one release
-with four assets (2 tarballs + 2 checksums).
+with eight assets (4 tarballs + 4 per-platform checksum files) on Forgejo, and the
+same eight mirrored on GitHub.

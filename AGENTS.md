@@ -23,11 +23,11 @@ shared resource.
 
 ## Release pipeline gotchas (read before editing release.yml / scripts/)
 
-`docs/CI-LINUX-CROSS.md` documents the load-bearing details of the Linux
+`docs/ci-linux-cross.md` documents the load-bearing details of the Linux
 cross-build (zig wrappers), the runner's SIGPIPE-141 pipe hazard, the ELF
 upload gate, asset-purge semantics, and retag hygiene. Several of those lines
 look redundant but are not — they each encode a failed run. For pre-checkout
-storage failures on macOS external volumes, read `docs/CI-STORAGE.md`; the
+storage failures on macOS external volumes, read `docs/ci-storage.md`; the
 mount helper and its offline CI tests live in `scripts/ci/`.
 
 ## Service boundaries (documentation service)

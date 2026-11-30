@@ -26,8 +26,31 @@ jobs:
     - name: Scrub history with git-filter-repo
       run: |
         set -euo pipefail
-        python3 -m pip install --quiet --user git-filter-repo
-        "$(python3 -m site --user-base)/bin/git-filter-repo" --force --replace-text /dev/stdin <<'RULES'
+        # The runner image is PEP 668 "externally managed": `pip install --user`
+        # dies with externally-managed-environment before anything else runs.
+        # A throwaway venv is the supported route; fall back to the distro
+        # escape hatch only if venv/pip are missing from the image.
+        FR="$(command -v git-filter-repo || true)"
+        if [ -z "$FR" ]; then
+          python3 -m venv /tmp/fr-venv >/dev/null 2>&1 || true
+          if [ -x /tmp/fr-venv/bin/pip ]; then
+            /tmp/fr-venv/bin/pip install --quiet git-filter-repo
+            FR=/tmp/fr-venv/bin/git-filter-repo
+          fi
+        fi
+        if [ -z "$FR" ]; then
+          python3 -m pip install --quiet --user --break-system-packages git-filter-repo
+          FR="$(python3 -m site --user-base)/bin/git-filter-repo"
+        fi
+        echo "using ${FR}"
+
+        # Two rule files on purpose. File text only carries the infrastructure
+        # strings that leak into configs and prose; commit messages additionally
+        # name hosts and runner machines. --replace-text alone does NOT touch
+        # commit or tag messages, and the old run scrubbed blobs only, so the
+        # verification gate kept failing on message bodies.
+        cat > /tmp/scrub-text.rules <<'RULES'
+        regex:ci-host[a-z0-9.-]*==>ci-host
         regex:[a-z0-9.-]+\.home\.arpa==>git.example.com
         regex:/Users/builder==>/Users/builder
         regex:builder@==>builder@
@@ -37,13 +60,33 @@ jobs:
         regex:ci-host[a-z0-9-]*==>ci-host
         regex:ci-runner-macos==>ci-runner-macos
         RULES
+        cat > /tmp/scrub-message.rules <<'RULES'
+        regex:[a-z0-9.-]+\.home\.arpa==>git.example.com
+        regex:/Users/builder==>/Users/builder
+        regex:builder@==>builder@
+        regex:172\.16\.15\.[0-9]{1,3}==>198.51.100.10
+        regex:172\.16\.15\.0/24==>198.51.100.0/24
+        regex:10\.8\.0\.[0-9]{1,3}==>203.0.113.10
+        regex:ci-runner-macos==>ci-runner-macos
+        regex:ci-host[a-z0-9-]*==>ci-host
+        regex:[Ii]ceberg[a-z0-9.-]*==>ci-host
+        regex:tomis[a-z-]*==>ci-runner
+        RULES
+
+        "$FR" --force --replace-text /tmp/scrub-text.rules \
+                      --replace-message /tmp/scrub-message.rules
     - name: Verify no private data remains (hard gate)
       run: |
         set -euo pipefail
         # Exclude this workflow: its replacement rules legitimately contain the
-        # scrub patterns, everything else must be clean.
+        # scrub patterns, everything else must be clean. Covers blobs *and*
+        # commit messages (git log -p prints both).
+        #
+        # `tomis-ci` / `tomis-host` are runner labels the workflows must keep
+        # naming to schedule at all, so they are not part of the leak set; the
+        # message rules still rename them in commit text.
         if git log -p --all -- . ':(exclude).gitea/workflows/mirror.yml' |
-           grep -E 'ci-host\.home\.arpa|git\.home\.arpa|ci-host|ci-host|/Users/builder|builder@|10\.8\.0\.[0-9]|172\.16\.15\.[0-9]'; then
+           grep -E 'ci-host|git\.home\.arpa|ci-host|ci-host|/Users/builder|builder@|10\.8\.0\.[0-9]|172\.16\.15\.[0-9]'; then
           echo "FATAL: private infrastructure data found in history — refusing to push" >&2
           exit 1
         fi

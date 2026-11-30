@@ -25,22 +25,65 @@ aemon crawl add hono-docs https://hono.dev --include /docs --max-pages 250
 aemon crawl run --due-hours 12 --limit-sources 6     # one scheduled pass
 ```
 
+## Install
+
+Prebuilt binaries come from the [release page](https://github.com/cloudflavor/aemon/releases).
+Each release carries a tarball per platform (glibc 2.17+ on Linux, macOS 11+), a `.dmg`
+for each macOS platform, and a per-platform `sha256` file. Every artifact contains
+`aemon`, `LICENSE` and `NOTICE`.
+
+| platform | artifact |
+|---|---|
+| Linux x86_64 | `aemon-v<version>-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux aarch64 | `aemon-v<version>-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS Apple Silicon | `aemon-v<version>-aarch64-apple-darwin.dmg` |
+| macOS Intel | `aemon-v<version>-x86_64-apple-darwin.dmg` |
+
+```bash
+v=0.5.0   # the tag you are installing
+curl -LO "https://github.com/cloudflavor/aemon/releases/download/v${v}/aemon-v${v}-x86_64-unknown-linux-gnu.tar.gz"
+curl -LO "https://github.com/cloudflavor/aemon/releases/download/v${v}/aemon-x86_64-unknown-linux-gnu-checksums.txt"
+sha256sum -c aemon-x86_64-unknown-linux-gnu-checksums.txt
+tar -xzf "aemon-v${v}-x86_64-unknown-linux-gnu.tar.gz"
+install -m755 aemon ~/.local/bin/
+```
+
+On macOS, open the DMG and drag `aemon` out. A notarized build runs without a Gatekeeper
+prompt; when the release was ad-hoc signed instead, clear the quarantine bit once
+(`xattr -d com.apple.quarantine aemon`) or approve it in System Settings → Privacy &
+Security.
+
+From source, either route works. Needs a stable Rust toolchain plus a C toolchain for
+the bundled SQLite and zstd:
+
+```bash
+cargo install --path .          # or: cargo build --release --locked
+sh scripts/install-macos.sh     # on macOS: toolchain check, ad-hoc sign, install
+```
+
+First step after installing is `aemon doctor`, which reports the database location,
+corpora, model provider and remote configuration. Details, including the configuration
+files and uninstall: [docs/install.md](docs/install.md).
+
 ## Documentation
 
-The full manual lives in **[docs/OVERVIEW.md](docs/OVERVIEW.md)**: ingestion quality
+The full manual lives in **[docs/README.md](docs/README.md)**: ingestion quality
 rules, the two-stage retrieval pipeline with measured numbers, the decider and its
 evals, crawling internals and scheduling gotchas, the SQL schema, remote access and
 authentication, the release pipeline, and the corpus redistribution policy.
 
-Other docs: [JSON API](docs/JSON-API.md) · [HTTP auth](docs/JSON-API.md#http-transport) ·
-[Linux cross-build CI](docs/CI-LINUX-CROSS.md) · [CI storage recovery](docs/CI-STORAGE.md) ·
-[roadmap](ROADMAP.md) · [agent instructions](AGENTS.md).
+Other docs: [JSON API](docs/json-api.md) · [HTTP auth](docs/json-api.md#http-transport) ·
+[Linux cross-build CI](docs/ci-linux-cross.md) · [CI storage recovery](docs/ci-storage.md) ·
+[changelog](CHANGELOG.md) · [releasing](docs/releasing.md) · [roadmap](ROADMAP.md) · [agent instructions](AGENTS.md).
 
 ## The corpus is not redistributed
 
 What you get is the tool and the **recipe**: `sources/sources.txt` and
 `sources/sources.json` list every corpus with its command and licence, so anyone can
-rebuild the same corpus from the original sources under their own legal judgement.
+rebuild the same corpus from the original sources under their own legal judgement
+(`aemon sources --redistributable-only` narrows it to the 601 that permit republication
+with notice).
+
 Extracted documentation text is a derivative of other people's work; `aemon` indexes it
 locally and records licence + attribution per corpus, and a meaningful slice (Apple's
 frameworks, MongoDB's CC BY-NC-SA docs, docsets that self-declare proprietary) must not

@@ -21,7 +21,17 @@ AEMON = os.environ.get("AEMON_BIN") or shutil.which("aemon") or os.path.expandus
 REMOTE = os.environ.get("AEMON_REMOTE", "http://127.0.0.1:8099")
 TOKEN_FILE = os.environ.get("AEMON_TOKEN_FILE", os.path.expanduser("~/.config/aemon/token"))
 
-SERVER_INFO = {"name": "aemon", "version": "1.0.0"}
+
+def aemon_version():
+    """The installed binary's version, so this file never needs a version bump."""
+    try:
+        out = subprocess.run([AEMON, "--version"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    return out.strip().rsplit(" ", 1)[-1] or "unknown"
+
+
+SERVER_INFO = {"name": "aemon", "version": aemon_version()}
 
 TOOLS = [
     {

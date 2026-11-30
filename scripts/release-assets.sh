@@ -70,16 +70,31 @@ rm -f "$oursfile" "$assetsjson" "$matchlist"
 
 # Refuse to ship a mis-built binary: the linux job cross-compiles on macOS, and
 # a silent fallback to a host-arch artifact would label Mach-O as linux-gnu.
+# The magic says ELF; e_machine says *which* ELF, so an x86_64 build can never
+# be uploaded under an aarch64 name.
 # (Standalone commands only — pipes into od/head get SIGPIPE'd by the runner.)
-for f in "$dist"/aemon-*-x86_64-unknown-linux-*.tar.gz; do
+for f in "$dist"/aemon-*-unknown-linux-*.tar.gz; do
   [ -f "$f" ] || continue
   stem=$(mktemp -d)
   tar -xzf "$f" -C "$stem" aemon
-  payload=$(python3 -c 'import sys; print(open(sys.argv[1],"rb").read(4).hex())' "$stem/aemon")
+  machine=$(python3 - "$stem/aemon" <<'PY'
+import sys
+raw = open(sys.argv[1], "rb").read(20)
+if raw[:4] != b"\x7fELF":
+    print("not-elf")
+elif len(raw) < 20:
+    print("truncated")
+else:
+    # e_machine at offset 18, endianness per EI_DATA (byte 5).
+    order = "little" if raw[5] == 1 else "big"
+    print({62: "x86_64", 183: "aarch64"}.get(int.from_bytes(raw[18:20], order), "unknown"))
+PY
+  )
   rm -rf "$stem"
-  case "$payload" in
-    7f454c46*) echo "asset check: $(basename "$f") is ELF (good)" ;;
-    *) echo "FATAL: $(basename "$f") payload magic '$payload' is not ELF — refusing to upload a non-linux binary"; exit 1 ;;
+  case "$(basename "$f"):$machine" in
+    *x86_64-unknown-linux-*:x86_64) echo "asset check: $(basename "$f") is x86_64 ELF (good)" ;;
+    *aarch64-unknown-linux-*:aarch64) echo "asset check: $(basename "$f") is aarch64 ELF (good)" ;;
+    *) echo "FATAL: $(basename "$f") payload is '$machine', not an ELF for its own architecture — refusing to upload"; exit 1 ;;
   esac
 done
 

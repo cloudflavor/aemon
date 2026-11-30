@@ -1,12 +1,18 @@
 [package]
 name = "aemon"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 description = "Local documentation corpus with SQLite/FTS5 retrieval and model-assisted routing"
 license = "Apache-2.0"
 authors = ["CloudFlavor GmbH <info@cloudflavor.io>"]
 homepage = "https://cloudflavor.io"
+repository = "https://github.com/cloudflavor/aemon"
 readme = "README.md"
+keywords = ["documentation", "sqlite", "fts5", "search", "mcp"]
+categories = ["command-line-utilities", "development-tools"]
+# CI plumbing and runner-specific recovery scripts name private infrastructure and
+# are meaningless in a published crate; the corpus recipe (sources/, docs/) stays in.
+exclude = [".gitea/", "worktrees/", "scripts/ci/"]
 
 [dependencies]
 anyhow = "1"

@@ -1,4 +1,4 @@
-# CLI JSON contract
+# JSON API and Remote Access
 
 Reporting commands emit a common envelope on stdout:
 
