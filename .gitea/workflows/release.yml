@@ -270,7 +270,7 @@ jobs:
         for a in rel.get("assets", []):
             # browser_download_url is the /releases/download/<tag>/<name> form that
             # works with the token; download_url is null on this Forgejo version.
-            print("%s\t%s" % (a["name"], a["browser_download_url"]))
+            print("%s\t%s\t%s" % (a["name"], a["size"], a["browser_download_url"]))
         ASSETS
         [ -s /tmp/aemon-assets.txt ] || {
           echo "no Forgejo release assets found for ${GITHUB_REF_NAME}"; exit 1; }
@@ -342,7 +342,7 @@ jobs:
         # Reused release from a failed run may already hold the broken uploads
         # (UUID names, HTML bodies); clear our names so a retry replaces them.
         gh_api="https://api.github.com/repos/cloudflavor/aemon/releases/${id}/assets"
-        while IFS="$(printf '\t')" read -r file url; do
+        while IFS="$(printf '\t')" read -r file want url; do
           [ -n "$file" ] || continue
           existing=$(curl -s "$gh_api?per_page=100" \
             -H "Authorization: Bearer ${GH_TOKEN}" \
@@ -356,9 +356,13 @@ jobs:
           # would be saved as the artifact.
           curl -sS -H "Authorization: token ${TOKEN}" -o "dist/$file" "$url"
           size=$(wc -c < "dist/$file")
-          # A few bytes means the download returned an error page, not an artifact.
-          [ "$size" -gt 1024 ] || {
-            echo "downloaded $file is only ${size} bytes — refusing to publish"; exit 1; }
+          # The API states each asset's size; anything else means the download was an
+          # error page (an unauthenticated Forgejo download answers 303 + HTML).
+          [ "$size" = "$want" ] || {
+            echo "downloaded $file is ${size} bytes, release says ${want} — refusing to publish"
+            echo "url: ${url}"
+            head -c 200 "dist/$file"; echo
+            exit 1; }
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
             "https://uploads.github.com/repos/cloudflavor/aemon/releases/${id}/assets?name=${file}" \
             -H "Authorization: Bearer ${GH_TOKEN}" \
