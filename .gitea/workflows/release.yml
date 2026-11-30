@@ -260,17 +260,18 @@ jobs:
 
         curl -s "$api/releases/tags/${GITHUB_REF_NAME}" -H "Authorization: token ${TOKEN}" \
           > /tmp/aemon-forgejo-release.json
-        # One "name<TAB>url" per line, because the name must come from the asset
-        # record: this Forgejo also returns UUID-shaped attachment URLs for some
-        # assets, and deriving a filename from a URL produced UUID-named 10-byte
-        # "assets" on GitHub.
-        python3 - /tmp/aemon-forgejo-release.json > /tmp/aemon-assets.txt <<'ASSETS'
+        # One "name<TAB>size<TAB>url" per line. The name and size come from the asset
+        # record, never from the URL: deriving a filename from a URL produced
+        # UUID-named 10-byte "assets" on GitHub. The URL is the storage attachment,
+        # because on this Forgejo the `/releases/download/<tag>/<name>` route answers
+        # "Not found." for a token-authenticated API client while `/attachments/<uuid>`
+        # returns the bytes (verified for all four assets with a non-owner token).
+        python3 - /tmp/aemon-forgejo-release.json "${GITHUB_SERVER_URL}" > /tmp/aemon-assets.txt <<'ASSETS'
         import json, sys
         rel = json.load(open(sys.argv[1]))
+        base = sys.argv[2].rstrip("/")
         for a in rel.get("assets", []):
-            # browser_download_url is the /releases/download/<tag>/<name> form that
-            # works with the token; download_url is null on this Forgejo version.
-            print("%s\t%s\t%s" % (a["name"], a["size"], a["browser_download_url"]))
+            print("%s\t%s\t%s/attachments/%s" % (a["name"], a["size"], base, a["uuid"]))
         ASSETS
         [ -s /tmp/aemon-assets.txt ] || {
           echo "no Forgejo release assets found for ${GITHUB_REF_NAME}"; exit 1; }
