@@ -18,12 +18,19 @@ Pre-1.0, a new artifact or a new command is a minor bump; a fix-only tag is a pa
 
 | workflow | trigger | does |
 |---|---|---|
-| `release.yml` | tag `v*` | builds four platforms, attaches assets to the Forgejo release |
+| `release.yml` `build-linux` | tag `v*` | cross-builds both linux arches on the portable runner, attaches them to the Forgejo release, publishes them to GitHub |
+| `release.yml` `build-macos` | tag `v*` | builds both macOS arches, signs/notarizes, attaches them, publishes them to GitHub |
 | `mirror.yml` | push to `main`, any `v*` tag | re-scrubs history, gates it, force-pushes `main` and tags to GitHub |
-| `release.yml` → `publish-github` | after both build jobs | waits for the tag to appear on the mirror, then copies assets and a sanitised body to the GitHub release |
 
-`publish-github` never pushes refs. The tag reaches GitHub only through `mirror.yml`,
-after the scrub gate passes; otherwise raw Forgejo history would go public.
+Each build job publishes **its own** artifacts with `scripts/publish-github-release.sh`,
+from the `dist/` it just produced. There is no separate publish job: an earlier design
+had one, and it (a) re-downloaded every asset from Forgejo, which fails on a host whose
+proxy serves only the API, and (b) depended on both build jobs, so an offline macOS
+runner blocked the linux artifacts from reaching GitHub at all.
+
+Nothing but `mirror.yml` pushes refs. The tag reaches GitHub only through it, after the
+scrub gate passes; otherwise raw Forgejo history would go public. The publisher waits
+for the tag to appear on the mirror before it uploads anything.
 
 ## Platform matrix
 

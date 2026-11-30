@@ -1,7 +1,11 @@
-# Linux cross-build on the macOS runner (release.yml `build-linux`)
+# Linux cross-build (release.yml `build-linux`)
 
 The linux-gnu artifacts (`x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`)
-are cross-compiled on the macOS runner with **zig as the cross toolchain**.
+are cross-compiled with **zig as the cross toolchain**, on the portable `tomis-ci` Linux
+container rather than the macOS runner: the linux lane has no reason to wait for a
+machine that is often asleep, and a tag pushed while it is offline still publishes. The
+image ships no zig, so the job downloads the pinned release and verifies it against the
+SHA-256 published on ziglang.org.
 
 This configuration is load-bearing; each bullet below was a real failure mode in the
 v0.3.0 iteration. Do not "simplify" it back.
@@ -21,6 +25,13 @@ v0.3.0 iteration. Do not "simplify" it back.
    startup objects then collide with zig's (`duplicate symbol: _start/_start_c`).
 3. **glibc ≥ 2.17 floor** via the `.2.17` version suffix — keeps the binary
    usable on old enterprise distros.
+4. **`--jobs 2`, and no sccache.** Two container constraints, both found by a failed
+   release: the image exports `RUSTC_WRAPPER=sccache` and cc-rs propagates it to every C
+   compilation, where sccache's server cannot start (`thread constructor failed:
+   Resource temporarily unavailable`); and the container allows 2048 processes, which
+   parallel zstd translation units each spawning a zig helper exhaust (`unable to
+   spawn ...: SystemResources`). The Rust recipe is unchanged — only the parallelism is
+   capped.
 
 ## The runner kills pipes (SIGPIPE / exit 141)
 

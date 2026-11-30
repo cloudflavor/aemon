@@ -53,6 +53,7 @@ jobs:
         AEMON_AC_KEY_ID: ${{ secrets.AEMON_AC_KEY_ID }}
         AEMON_AC_ISSUER: ${{ secrets.AEMON_AC_ISSUER }}
         AEMON_AC_KEY_PATH: ${{ secrets.AEMON_AC_KEY_PATH }}
+        GH_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
       run: |
         set -euo pipefail
         export GITHUB_REF_NAME="$RELEASE_TAG"
@@ -97,6 +98,10 @@ jobs:
 
         ls -la dist/
         bash "$PWD/scripts/release-assets.sh" dist
+        # Publish from the files on this machine. The runner's path to the Forgejo
+        # attachment URLs is not guaranteed (its proxy serves the API only), and a
+        # round trip is pointless when the artifacts are right here.
+        GH_TOKEN="$GH_TOKEN" bash "$PWD/scripts/publish-github-release.sh" dist
         # detached from the step-log pipe (SIGPIPE/141) with a full transcript
         LOGF=/tmp/aemon-changelog-${GITHUB_RUN_ID}.log
         bash -x "$PWD/scripts/changelog.sh" "${GITHUB_REF_NAME}" > "$LOGF" 2>&1 < /dev/null &
@@ -136,6 +141,7 @@ jobs:
         # release-assets.sh uploads with it; the step-level env is per step, so the
         # job-level env cannot carry it without also leaking into checkout.
         TOKEN: ${{ github.token }}
+        GH_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
       run: |
         set -euo pipefail
         export GITHUB_REF_NAME="$RELEASE_TAG"
@@ -211,181 +217,4 @@ jobs:
 
         ls -la dist/
         bash "$PWD/scripts/release-assets.sh" dist
-  publish-github:
-    # Binaries are built and attached to the Forgejo release above; this job
-    # copies them (and the notes) to the GitHub release. The tag itself is
-    # pushed by mirror.yml, which scrubs history and gates the result — this
-    # job must never push refs, or the raw Forgejo history goes public.
-    #
-    # `needs: [build-linux]`, not both build jobs: a waiting build-macos (no macOS
-    # runner online) held this job at "blocked" forever, so the linux artifacts that
-    # HAD been built never reached GitHub. The linux lane is the one that always
-    # exists; a macos-only retry skips it, and `!cancelled()` still lets this job run
-    # (a plain event check would skip it with its dependency).
-    #
-    # The step then waits for the Forgejo asset list to stop changing, so a retry that
-    # races the macOS upload publishes the complete set instead of a partial one.
-    needs: [build-linux]
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-    runs-on: [tomis-ci]
-    steps:
-    - name: Publish binaries to the GitHub mirror release
-      env:
-        TOKEN: ${{ github.token }}
-        GH_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
-        GITHUB_REF_NAME: ${{ github.event.inputs.tag || github.ref_name }}
-      run: |
-        set -euo pipefail
-        if [ -z "$GH_TOKEN" ]; then
-          echo "GH_MIRROR_TOKEN not set; GitHub publication skipped (bins stay on Forgejo only)"
-          exit 0
-        fi
-        api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
-
-        # The tag must already exist on the mirror, put there by mirror.yml
-        # after its scrub gate passed. Never push refs from here.
-        # Checked through the API, not `git ls-remote`: the repository may be
-        # private, and an unauthenticated ls-remote blocks on a credential
-        # prompt instead of failing fast.
-        found=""
-        for _ in $(seq 1 60); do
-          code=$(curl -s -o /dev/null -w '%{http_code}' \
-            "https://api.github.com/repos/cloudflavor/aemon/git/ref/tags/${GITHUB_REF_NAME}" \
-            -H "Authorization: Bearer ${GH_TOKEN}")
-          if [ "$code" = "200" ]; then
-            found=yes; break
-          fi
-          echo "mirror tag not visible yet (HTTP ${code}), retrying"
-          sleep 10
-        done
-        [ -n "$found" ] || {
-          echo "tag ${GITHUB_REF_NAME} absent from the GitHub mirror (mirror scrub/gate failed) — refusing to publish assets for a tag that is not public"
-          exit 1
-        }
-
-        # Wait for the release to settle: both build jobs upload in the same run, and
-        # a macos-only retry can race this job. Poll until the asset count is the same
-        # twice in a row (or 10 minutes pass), then take that listing as final.
-        previous=""
-        for _ in $(seq 1 60); do
-          curl -s "$api/releases/tags/${GITHUB_REF_NAME}" \
-            -H "Authorization: token ${TOKEN}" > /tmp/aemon-forgejo-release.json
-          count=$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("assets",[])))' \
-            /tmp/aemon-forgejo-release.json)
-          if [ -n "$count" ] && [ "$count" = "$previous" ]; then break; fi
-          previous=$count
-          sleep 10
-        done
-        echo "release lists ${count:-0} asset(s)"
-
-        # One "name<TAB>size<TAB>url" per line. The name and size come from the asset
-        # record, never from the URL: deriving a filename from a URL produced
-        # UUID-named 10-byte "assets" on GitHub. The URL is the storage attachment,
-        # because on this Forgejo the `/releases/download/<tag>/<name>` route answers
-        # "Not found." for a token-authenticated API client while `/attachments/<uuid>`
-        # returns the bytes (verified for all four assets with a non-owner token).
-        python3 - /tmp/aemon-forgejo-release.json "${GITHUB_SERVER_URL}" > /tmp/aemon-assets.txt <<'ASSETS'
-        import json, sys
-        rel = json.load(open(sys.argv[1]))
-        base = sys.argv[2].rstrip("/")
-        for a in rel.get("assets", []):
-            print("%s\t%s\t%s/attachments/%s" % (a["name"], a["size"], base, a["uuid"]))
-        ASSETS
-        [ -s /tmp/aemon-assets.txt ] || {
-          echo "no Forgejo release assets found for ${GITHUB_REF_NAME}"; exit 1; }
-
-        # Idempotent: reuse an existing GitHub release for this tag.
-        id=$(curl -s "https://api.github.com/repos/cloudflavor/aemon/releases/tags/${GITHUB_REF_NAME}" \
-          -H "Authorization: Bearer ${GH_TOKEN}" \
-          | python3 -c 'import sys,json; print(json.load(sys.stdin).get("id") or "")' 2>/dev/null || true)
-
-        if [ -z "$id" ]; then
-          # The Forgejo body is generated from commit subjects, so it can carry the
-          # same private hosts and internal self-links the mirror scrub removes from
-          # git objects. Release prose is not a git object, so it needs the same
-          # treatment here.
-          #
-          # The rules are NOT copied: this step reads them out of mirror.yml, which
-          # is the only place the leak set is written down and the only file the
-          # mirror gate excludes. Copying them here once put a second copy into a
-          # public workflow; the scrub then renamed the copy in place, the sanitizer
-          # silently stopped matching, and the gate failed on the survivors.
-          curl -s "$api/raw/.gitea/workflows/mirror.yml?ref=main" \
-            -H "Authorization: token ${TOKEN}" > /tmp/aemon-mirror.yml
-          payload=$(python3 - /tmp/aemon-forgejo-release.json "${GITHUB_REF_NAME}" \
-                    /tmp/aemon-mirror.yml <<'BODY'
-        import json, re, sys
-
-        rel = json.load(open(sys.argv[1]))
-        tag = sys.argv[2]
-        body = rel.get("body") or ""
-
-        # The text rules the mirror applies to every blob, in git-filter-repo syntax
-        # (`regex:PATTERN==>REPLACEMENT` or `literal:A==>B`).
-        workflow = open(sys.argv[3], encoding="utf-8").read()
-        block = workflow.split("cat > /tmp/scrub-text.rules <<'RULES'", 1)[1].split("RULES", 1)[0]
-        rules = []
-        for line in block.splitlines():
-            line = line.strip()
-            if not line or "==>" not in line:
-                continue
-            kind, _, spec = line.partition(":")
-            pattern, _, repl = spec.partition("==>")
-            if kind == "regex":
-                rules.append((re.compile(pattern), repl))
-            elif kind == "literal":
-                rules.append((re.compile(re.escape(pattern)), repl))
-
-        # Internal self-links become public blob URLs, before the generic rules can
-        # collapse them to a bare repository URL.
-        body = re.sub(
-            r"https?://[A-Za-z0-9.-]+/cloudflavor/aemon/src/tag/([^/\s)]+)(/[^\s)]*)?",
-            lambda m: "https://github.com/cloudflavor/aemon/blob/" + m.group(1) + (m.group(2) or ""),
-            body)
-        for pattern, repl in rules:
-            body = pattern.sub(repl, body)
-        # Home directories keep their owner only once, so a second pass is a no-op.
-        body = re.sub(r"/Users/(?!builder\b)[^/\s]+", "/Users/builder", body)
-        body = re.sub(r"/home/(?!builder\b)[^/\s]+", "/home/builder", body)
-        print(json.dumps({"tag_name": tag, "name": "aemon " + tag, "body": body}))
-        BODY
-          )
-          rel=$(curl -s -X POST "https://api.github.com/repos/cloudflavor/aemon/releases" \
-            -H "Authorization: Bearer ${GH_TOKEN}" -H "Content-Type: application/json" \
-            --data-binary "$payload")
-          id=$(printf '%s' "$rel" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("id") or "")')
-        fi
-        [ -n "$id" ] || { echo "github release create failed:"; printf '%s\n' "$rel"; exit 1; }
-
-        mkdir -p dist
-        # Reused release from a failed run may already hold the broken uploads
-        # (UUID names, HTML bodies); clear our names so a retry replaces them.
-        gh_api="https://api.github.com/repos/cloudflavor/aemon/releases/${id}/assets"
-        while IFS="$(printf '\t')" read -r file want url; do
-          [ -n "$file" ] || continue
-          existing=$(curl -s "$gh_api?per_page=100" \
-            -H "Authorization: Bearer ${GH_TOKEN}" \
-            | python3 -c 'import json,sys; print(" ".join(str(a["id"]) for a in json.load(sys.stdin) if a.get("name")==sys.argv[1]))' "$file")
-          for aid in $existing; do
-            curl -s -o /dev/null -X DELETE "$gh_api/$aid" \
-              -H "Authorization: Bearer ${GH_TOKEN}"
-            echo "removed stale $file ($aid)"
-          done
-          # The build job uploaded this seconds ago and an attachment URL 404s until
-          # storage settles; the helper re-lists and retries, checking every body
-          # against the size the API reports. It is fetched from the same tag rather
-          # than a checkout: this job deliberately works from /tmp only.
-          curl -s "$api/raw/scripts/fetch-release-asset.py?ref=${GITHUB_REF_NAME}" \
-            -H "Authorization: token ${TOKEN}" > /tmp/fetch-release-asset.py
-          python3 /tmp/fetch-release-asset.py "$file" "$want" dist
-          size=$want
-          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
-            "https://uploads.github.com/repos/cloudflavor/aemon/releases/${id}/assets?name=${file}" \
-            -H "Authorization: Bearer ${GH_TOKEN}" \
-            -H "Content-Type: application/octet-stream" --data-binary "@dist/$file")
-          case "$code" in
-            201) echo "uploaded $file (${size} bytes)" ;;
-            422) echo "asset $file already present, skipped" ;;
-            *) echo "upload failed: HTTP $code for $file"; exit 1 ;;
-          esac
-        done < /tmp/aemon-assets.txt
+        GH_TOKEN="$GH_TOKEN" bash "$PWD/scripts/publish-github-release.sh" dist
