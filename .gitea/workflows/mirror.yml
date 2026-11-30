@@ -104,7 +104,11 @@ jobs:
           exit 0
         fi
         if [[ "$REF" == refs/tags/* ]]; then
-          git push "https://x-access-token:${GH_TOKEN}@github.com/cloudflavor/aemon.git" "$REF"
+          # --force: re-cutting a tag is a supported operation (docs/ci-linux-cross.md,
+          # "Retag hygiene"), and a mirror that refuses the move leaves GitHub serving
+          # assets built from a commit its own tag does not point at. The gate above
+          # has already run on the exact history being pushed.
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/cloudflavor/aemon.git" "$REF"
         else
           git push --force "https://x-access-token:${GH_TOKEN}@github.com/cloudflavor/aemon.git" \
             refs/heads/main refs/tags/*
