@@ -12,6 +12,12 @@ published page may only link to another published page, an anchor on one, or an
 absolute URL. Repository-internal notes (ci-*.md) are never published, so linking them
 from a published page is an error rather than a 404 on the website.
 
+The `revision` in the output must be a commit that exists on the *public* repository:
+the mirror re-scrubs history on every push, so local SHAs are rewritten and a source
+link built from one 404s. The script resolves the public head by tree hash — the
+content is identical even when the commit id is not — and refuses to emit a revision
+that cannot be verified unless --local-revision is passed (offline use).
+
 Usage:
     python3 scripts/site-docs.py                     # JSON to stdout
     python3 scripts/site-docs.py --out aemon.json    # JSON to a file
@@ -43,12 +49,38 @@ PUBLISHED = {
 }
 
 REPOSITORY = "https://github.com/cloudflavor/aemon"
+# Tree hash of docs/ at HEAD; the mirror keeps the same trees, only commit ids change.
+API = "https://api.github.com/repos/cloudflavor/aemon"
 NOTICE = (
     "Generated from the Aemon repository documentation by scripts/site-docs.py. "
     "Edit docs/ in that repository, not this file."
 )
 
 SUMMARY_LIMIT = 220
+
+
+def resolve_public_revision() -> str | None:
+    """Commit on the public mirror whose docs/ tree matches this checkout.
+
+    The mirror rewrite preserves trees, so matching on the tree hash identifies the
+    commit that contains exactly these files without trusting either repository's
+    commit ids. Two API calls: the mirror head, then its docs entry.
+    """
+    local_tree = git("rev-parse", "HEAD:docs")
+    try:
+        head = subprocess.run(
+            ["gh", "api", f"{API}/commits/main", "--jq", ".sha"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        if not head:
+            return None
+        entry = subprocess.run(
+            ["gh", "api", f"{API}/contents/docs?ref={head}", "--jq", ".sha"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return head if entry == local_tree else None
 
 
 def git(*args: str) -> str:
@@ -191,6 +223,11 @@ def main() -> int:
     parser.add_argument("--out", type=Path, help="write JSON here instead of stdout")
     parser.add_argument("--check", action="store_true", help="validate links only")
     parser.add_argument(
+        "--local-revision",
+        action="store_true",
+        help="emit HEAD even when it cannot be verified on the public mirror (offline)",
+    )
+    parser.add_argument(
         "--catalog-js",
         type=Path,
         metavar="FILE",
@@ -229,9 +266,23 @@ def main() -> int:
     if args.check:
         return 0
 
+    if args.local_revision:
+        revision = git("rev-parse", "HEAD")
+        print("warning: using the local commit; verify it exists on the mirror",
+              file=sys.stderr)
+    else:
+        revision = resolve_public_revision()
+        if not revision:
+            print(
+                "error: no commit on the public mirror has this docs/ tree. Push to "
+                "main and wait for the mirror workflow, or pass --local-revision.",
+                file=sys.stderr,
+            )
+            return 1
+
     payload = {
         "repository": REPOSITORY,
-        "revision": git("rev-parse", "HEAD"),
+        "revision": revision,
         "notice": NOTICE,
         "documents": documents,
     }
