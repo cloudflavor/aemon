@@ -26,8 +26,12 @@ import sys
 import tempfile
 import time
 
-ATTEMPTS = 5
-RETRY_DELAY = 5
+# The build job uploads the assets seconds before this runs, and the instance serves
+# the attachment through a cache that lags the upload: a fresh UUID can 404 for a
+# while. Five attempts over ~90s covers the observed lag; the sizes make a wrong body
+# impossible to accept, so trying longer is safe.
+ATTEMPTS = 8
+RETRY_DELAY = 15
 
 
 def curl(url: str, token: str, dest: str) -> bool:
