@@ -19,6 +19,13 @@ name: release
         - linux
 env:
   RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+# One release run at a time. Both build jobs purge and re-upload the *same* release,
+# so a tag push plus a retry dispatch overlapping each other produced duplicate
+# assets on Forgejo and a half-written GitHub release. A new run waits its turn
+# instead of racing the uploads.
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 jobs:
   build-macos:
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.platform == 'all' || github.event.inputs.platform == 'macos' }}
@@ -253,16 +260,17 @@ jobs:
 
         curl -s "$api/releases/tags/${GITHUB_REF_NAME}" -H "Authorization: token ${TOKEN}" \
           > /tmp/aemon-forgejo-release.json
-        # One "name<TAB>url" per line. The name is the asset's real filename: Forgejo's
-        # browser_download_url ends in the asset UUID, and downloading that URL without
-        # the token returns a tiny HTML redirect page, so deriving the filename from
-        # the URL produced UUID-named 10-byte "assets" on GitHub.
+        # One "name<TAB>url" per line, because the name must come from the asset
+        # record: this Forgejo also returns UUID-shaped attachment URLs for some
+        # assets, and deriving a filename from a URL produced UUID-named 10-byte
+        # "assets" on GitHub.
         python3 - /tmp/aemon-forgejo-release.json > /tmp/aemon-assets.txt <<'ASSETS'
         import json, sys
         rel = json.load(open(sys.argv[1]))
         for a in rel.get("assets", []):
-            url = a.get("download_url") or a["browser_download_url"]
-            print("%s\t%s" % (a["name"], url))
+            # browser_download_url is the /releases/download/<tag>/<name> form that
+            # works with the token; download_url is null on this Forgejo version.
+            print("%s\t%s" % (a["name"], a["browser_download_url"]))
         ASSETS
         [ -s /tmp/aemon-assets.txt ] || {
           echo "no Forgejo release assets found for ${GITHUB_REF_NAME}"; exit 1; }
@@ -344,7 +352,9 @@ jobs:
               -H "Authorization: Bearer ${GH_TOKEN}"
             echo "removed stale $file ($aid)"
           done
-          curl -sL -H "Authorization: token ${TOKEN}" -o "dist/$file" "$url"
+          # No -L: the token is only valid on this host, and a redirect to HTML
+          # would be saved as the artifact.
+          curl -sS -H "Authorization: token ${TOKEN}" -o "dist/$file" "$url"
           size=$(wc -c < "dist/$file")
           # A few bytes means the download returned an error page, not an artifact.
           [ "$size" -gt 1024 ] || {
