@@ -46,10 +46,11 @@ checksum file next to it. `scripts/release-assets.sh` refuses to upload a linux 
 whose `ELF` `e_machine` does not match the architecture in its filename, so a
 mis-labelled cross-build cannot reach a release.
 
-All four artifacts therefore need the `macos` runner label to be online; only
-`publish-github` runs on the always-available `tomis-ci` container. A tag pushed while
-that machine is asleep queues until it wakes — nothing is lost, but nothing is published
-either.
+The macOS artifacts need the `macos` runner label to be online; the linux lane and
+both publish steps run on the always-available `tomis-ci` container. A tag pushed while
+that machine is asleep still publishes the linux artifacts, and `build-macos` fails after
+`timeout-minutes: 120` instead of waiting forever — an unbounded job holds the
+workflow's concurrency group open and makes every later run of the tag queue behind it.
 
 The zig wrappers, the runner's SIGPIPE-141 pipe hazard, the asset-purge rules and retag
 hygiene live in [Linux cross-build CI](ci-linux-cross.md). Read it before editing

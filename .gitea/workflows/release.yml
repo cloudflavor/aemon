@@ -30,6 +30,10 @@ jobs:
   build-macos:
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.platform == 'all' || github.event.inputs.platform == 'macos' }}
     runs-on: macos
+    # Bounded on purpose: with no macOS runner registered the job waits forever, and
+    # the workflow holding its concurrency group never concludes, so every later run
+    # of the same tag queues behind it. Two hours is beyond any real build here.
+    timeout-minutes: 120
     steps:
     - name: Checkout
       env:
