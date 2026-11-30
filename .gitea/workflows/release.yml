@@ -353,17 +353,11 @@ jobs:
               -H "Authorization: Bearer ${GH_TOKEN}"
             echo "removed stale $file ($aid)"
           done
-          # No -L: the token is only valid on this host, and a redirect to HTML
-          # would be saved as the artifact.
-          curl -sS -H "Authorization: token ${TOKEN}" -o "dist/$file" "$url"
-          size=$(wc -c < "dist/$file")
-          # The API states each asset's size; anything else means the download was an
-          # error page (an unauthenticated Forgejo download answers 303 + HTML).
-          [ "$size" = "$want" ] || {
-            echo "downloaded $file is ${size} bytes, release says ${want} — refusing to publish"
-            echo "url: ${url}"
-            head -c 200 "dist/$file"; echo
-            exit 1; }
+          # The build job uploaded this seconds ago and an attachment URL 404s until
+          # storage settles; the helper re-lists and retries, checking every body
+          # against the size the API reports.
+          python3 scripts/fetch-release-asset.py "$file" "$want" dist
+          size=$want
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
             "https://uploads.github.com/repos/cloudflavor/aemon/releases/${id}/assets?name=${file}" \
             -H "Authorization: Bearer ${GH_TOKEN}" \
