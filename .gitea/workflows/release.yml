@@ -107,6 +107,12 @@ jobs:
     runs-on: [tomis-ci]
     env:
       CARGO_TARGET_DIR: /tmp/ci-target-linux
+      # The image exports RUSTC_WRAPPER=sccache, and cc-rs extends that to every C
+      # compilation. sccache's server cannot start here (`thread constructor failed:
+      # Resource temporarily unavailable`) on the runner's pid limit, so the whole
+      # build dies in zstd-sys. This job compiles a cross target that sccache would
+      # not cache usefully anyway, so it runs without the wrapper.
+      RUSTC_WRAPPER: ""
     steps:
     - name: Checkout
       env:
