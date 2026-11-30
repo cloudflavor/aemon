@@ -7,7 +7,12 @@ name: main
 
 jobs:
   check:
-    runs-on: macos
+    # Same lane as ci.yml. `macos` here meant every push to main left a check job
+    # waiting for a runner that is not registered — no result, and a queue that grows
+    # with each push. The macOS-only storage test is skipped off Darwin below, so the
+    # lane is portable by construction.
+    runs-on: [tomis-ci]
+    timeout-minutes: 60
     steps:
       - name: Checkout
         env:
@@ -26,7 +31,10 @@ jobs:
           set -euo pipefail
           export CARGO_TARGET_DIR="$HOME/aemon-ci-target"
           echo "toolchain: $(rustc -V) · $(cargo -V)"
-          python3 scripts/ci/test_mount_xcode_storage.py
+          case "$(uname -s)" in
+            Darwin) python3 scripts/ci/test_mount_xcode_storage.py ;;
+            *) echo "storage recovery test skipped on $(uname -s) (macOS-only)" ;;
+          esac
           cargo build --workspace --locked
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked
