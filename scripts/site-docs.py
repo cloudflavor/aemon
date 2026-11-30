@@ -74,8 +74,10 @@ def resolve_public_revision() -> str | None:
         ).stdout.strip()
         if not head:
             return None
+        # The tree hash of docs/ at that commit (`/contents/docs` returns a listing,
+        # not a tree, so ask the git API directly).
         entry = subprocess.run(
-            ["gh", "api", f"{API}/contents/docs?ref={head}", "--jq", ".sha"],
+            ["gh", "api", f"{API}/git/trees/{head}:docs", "--jq", ".sha"],
             check=True, capture_output=True, text=True,
         ).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
