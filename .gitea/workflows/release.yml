@@ -125,6 +125,10 @@ jobs:
         git checkout 'FETCH_HEAD^{}'
         git log --oneline -1
     - name: Build
+      env:
+        # release-assets.sh uploads with it; the step-level env is per step, so the
+        # job-level env cannot carry it without also leaking into checkout.
+        TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
         export GITHUB_REF_NAME="$RELEASE_TAG"
