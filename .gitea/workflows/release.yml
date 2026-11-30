@@ -236,37 +236,53 @@ jobs:
           | python3 -c 'import sys,json; print(json.load(sys.stdin).get("id") or "")' 2>/dev/null || true)
 
         if [ -z "$id" ]; then
-          # The Forgejo body is generated from commit subjects: it can carry
-          # private hostnames and self-links to the internal Forgejo. The
-          # mirror scrub covers git objects, not release prose, so sanitise.
+          # The Forgejo body is generated from commit subjects, so it can carry the
+          # same private hosts and internal self-links the mirror scrub removes from
+          # git objects. Release prose is not a git object, so it needs the same
+          # treatment here.
           #
-          # The rules are *generic* on purpose: an earlier version listed the
-          # private machine names here, which put a second copy of the leak set
-          # into a public workflow — the mirror scrub then renamed the copies in
-          # place and the verification gate still failed. Any absolute URL that is
-          # not already public, any internal-looking host, and any non-public
-          # single-label host is rewritten without naming any of them.
-          payload=$(python3 - /tmp/aemon-forgejo-release.json "${GITHUB_REF_NAME}" <<'BODY'
+          # The rules are NOT copied: this step reads them out of mirror.yml, which
+          # is the only place the leak set is written down and the only file the
+          # mirror gate excludes. Copying them here once put a second copy into a
+          # public workflow; the scrub then renamed the copy in place, the sanitizer
+          # silently stopped matching, and the gate failed on the survivors.
+          curl -s "$api/raw/.gitea/workflows/mirror.yml?ref=main" \
+            -H "Authorization: token ${TOKEN}" > /tmp/aemon-mirror.yml
+          payload=$(python3 - /tmp/aemon-forgejo-release.json "${GITHUB_REF_NAME}" \
+                    /tmp/aemon-mirror.yml <<'BODY'
         import json, re, sys
+
         rel = json.load(open(sys.argv[1]))
         tag = sys.argv[2]
         body = rel.get("body") or ""
-        # Internal self-links -> the public blob URL.
+
+        # The text rules the mirror applies to every blob, in git-filter-repo syntax
+        # (`regex:PATTERN==>REPLACEMENT` or `literal:A==>B`).
+        workflow = open(sys.argv[3], encoding="utf-8").read()
+        block = workflow.split("cat > /tmp/scrub-text.rules <<'RULES'", 1)[1].split("RULES", 1)[0]
+        rules = []
+        for line in block.splitlines():
+            line = line.strip()
+            if not line or "==>" not in line:
+                continue
+            kind, _, spec = line.partition(":")
+            pattern, _, repl = spec.partition("==>")
+            if kind == "regex":
+                rules.append((re.compile(pattern), repl))
+            elif kind == "literal":
+                rules.append((re.compile(re.escape(pattern)), repl))
+
+        # Internal self-links become public blob URLs, before the generic rules can
+        # collapse them to a bare repository URL.
         body = re.sub(
             r"https?://[A-Za-z0-9.-]+/cloudflavor/aemon/src/tag/([^/\s)]+)(/[^\s)]*)?",
             lambda m: "https://github.com/cloudflavor/aemon/blob/" + m.group(1) + (m.group(2) or ""),
             body)
-        # Any other absolute URL whose host is not one of the public ones.
-        def public_url(m):
-            host = m.group(1)
-            ok = host == "github.com" or host.endswith(".github.com") \
-                or host in ("crates.io", "docs.rs") or host.endswith(".cloudflavor.io") \
-                or host in ("cloudflavor.io",)
-            return m.group(0) if ok else "https://github.com/cloudflavor/aemon"
-        body = re.sub(r"https?://([A-Za-z0-9.-]+)[^\s)]*", public_url, body)
-        # Private suffixes and single-label hosts that are not public services.
-        body = re.sub(r"\b[A-Za-z0-9.-]+\.(?:home\.arpa|internal|local|lan)\b", "example.com", body)
-        body = body.replace("/Users/", "/Users/builder/").replace("/home/", "/home/builder/")
+        for pattern, repl in rules:
+            body = pattern.sub(repl, body)
+        # Home directories keep their owner only once, so a second pass is a no-op.
+        body = re.sub(r"/Users/(?!builder\b)[^/\s]+", "/Users/builder", body)
+        body = re.sub(r"/home/(?!builder\b)[^/\s]+", "/home/builder", body)
         print(json.dumps({"tag_name": tag, "name": "aemon " + tag, "body": body}))
         BODY
           )
