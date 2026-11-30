@@ -177,7 +177,12 @@ jobs:
           export "ASM_${lower}=$wrapper"
           export "AR_${lower}=zig ar"
 
-          cargo build --release --target "$triple"
+          # `--jobs 2` is a pid limit, not a speed setting: the runner container
+          # allows 2048 processes and zig's per-invocation helper threads, doubled by
+          # cc-rs building every zstd translation unit in parallel, exhaust it
+          # ("unable to spawn ...: SystemResources"). Two units at a time keep it
+          # well under, and the cross build finishes in minutes either way.
+          cargo build --release --target "$triple" --jobs 2
 
           out="$CARGO_TARGET_DIR/$triple/release"
           # Fail early and name the arch; release-assets.sh gates the same
