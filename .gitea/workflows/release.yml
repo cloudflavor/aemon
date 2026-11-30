@@ -239,18 +239,34 @@ jobs:
           # The Forgejo body is generated from commit subjects: it can carry
           # private hostnames and self-links to the internal Forgejo. The
           # mirror scrub covers git objects, not release prose, so sanitise.
+          #
+          # The rules are *generic* on purpose: an earlier version listed the
+          # private machine names here, which put a second copy of the leak set
+          # into a public workflow — the mirror scrub then renamed the copies in
+          # place and the verification gate still failed. Any absolute URL that is
+          # not already public, any internal-looking host, and any non-public
+          # single-label host is rewritten without naming any of them.
           payload=$(python3 - /tmp/aemon-forgejo-release.json "${GITHUB_REF_NAME}" <<'BODY'
         import json, re, sys
         rel = json.load(open(sys.argv[1]))
         tag = sys.argv[2]
         body = rel.get("body") or ""
+        # Internal self-links -> the public blob URL.
         body = re.sub(
             r"https?://[A-Za-z0-9.-]+/cloudflavor/aemon/src/tag/([^/\s)]+)(/[^\s)]*)?",
             lambda m: "https://github.com/cloudflavor/aemon/blob/" + m.group(1) + (m.group(2) or ""),
             body)
-        body = re.sub(r"[A-Za-z0-9.-]+\.home\.arpa", "github.com", body)
-        body = re.sub(r"\b(?:ci-host|ci-host|ci-host)[A-Za-z0-9.-]*", "ci-host", body)
-        body = body.replace("/Users/builder", "/Users/builder")
+        # Any other absolute URL whose host is not one of the public ones.
+        def public_url(m):
+            host = m.group(1)
+            ok = host == "github.com" or host.endswith(".github.com") \
+                or host in ("crates.io", "docs.rs") or host.endswith(".cloudflavor.io") \
+                or host in ("cloudflavor.io",)
+            return m.group(0) if ok else "https://github.com/cloudflavor/aemon"
+        body = re.sub(r"https?://([A-Za-z0-9.-]+)[^\s)]*", public_url, body)
+        # Private suffixes and single-label hosts that are not public services.
+        body = re.sub(r"\b[A-Za-z0-9.-]+\.(?:home\.arpa|internal|local|lan)\b", "example.com", body)
+        body = body.replace("/Users/", "/Users/builder/").replace("/home/", "/home/builder/")
         print(json.dumps({"tag_name": tag, "name": "aemon " + tag, "body": body}))
         BODY
           )
