@@ -216,11 +216,16 @@ jobs:
     # copies them (and the notes) to the GitHub release. The tag itself is
     # pushed by mirror.yml, which scrubs history and gates the result — this
     # job must never push refs, or the raw Forgejo history goes public.
-    needs: [build-macos, build-linux]
-    # `!cancelled()` rather than a plain event check: a single-platform retry
-    # (workflow_dispatch with platform=macos) skips the other build job, and a
-    # skipped dependency would otherwise skip this job too — the documented
-    # retry path in docs/ci-linux-cross.md would publish nothing.
+    #
+    # `needs: [build-linux]`, not both build jobs: a waiting build-macos (no macOS
+    # runner online) held this job at "blocked" forever, so the linux artifacts that
+    # HAD been built never reached GitHub. The linux lane is the one that always
+    # exists; a macos-only retry skips it, and `!cancelled()` still lets this job run
+    # (a plain event check would skip it with its dependency).
+    #
+    # The step then waits for the Forgejo asset list to stop changing, so a retry that
+    # races the macOS upload publishes the complete set instead of a partial one.
+    needs: [build-linux]
     if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: [tomis-ci]
     steps:
@@ -258,8 +263,21 @@ jobs:
           exit 1
         }
 
-        curl -s "$api/releases/tags/${GITHUB_REF_NAME}" -H "Authorization: token ${TOKEN}" \
-          > /tmp/aemon-forgejo-release.json
+        # Wait for the release to settle: both build jobs upload in the same run, and
+        # a macos-only retry can race this job. Poll until the asset count is the same
+        # twice in a row (or 10 minutes pass), then take that listing as final.
+        previous=""
+        for _ in $(seq 1 60); do
+          curl -s "$api/releases/tags/${GITHUB_REF_NAME}" \
+            -H "Authorization: token ${TOKEN}" > /tmp/aemon-forgejo-release.json
+          count=$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("assets",[])))' \
+            /tmp/aemon-forgejo-release.json)
+          if [ -n "$count" ] && [ "$count" = "$previous" ]; then break; fi
+          previous=$count
+          sleep 10
+        done
+        echo "release lists ${count:-0} asset(s)"
+
         # One "name<TAB>size<TAB>url" per line. The name and size come from the asset
         # record, never from the URL: deriving a filename from a URL produced
         # UUID-named 10-byte "assets" on GitHub. The URL is the storage attachment,
