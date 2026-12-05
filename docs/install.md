@@ -2,28 +2,25 @@
 
 ## Prebuilt binaries
 
-Releases are published on the GitHub mirror and on the Forgejo instance. Each release
-carries one tarball per platform, a `.dmg` for each macOS platform, and a per-platform
-`sha256` file.
+Releases are published on the GitHub mirror and on the Forgejo instance. Take the
+version from the [release page](https://github.com/cloudflavor/aemon/releases) — the
+download URL carries it, so it cannot drift.
 
-> Until the repository is public, GitHub answers
-> `/releases/download/<tag>/<file>` with **404 for everyone**, the owner included, and
-> the release assets have to be fetched through the authenticated API:
-> `gh release download v<version> -R cloudflavor/aemon`. The artifacts themselves are
-> correct and their checksums verify; only the unauthenticated download route is gated
-> by repository visibility.
+What a release actually contains varies by tag, so check the assets list rather than
+assuming a platform:
 
-| platform | artifact | minimum |
-|---|---|---|
-| Linux x86_64 | `aemon-<version>-x86_64-unknown-linux-gnu.tar.gz` | glibc 2.17 |
-| Linux aarch64 | `aemon-<version>-aarch64-unknown-linux-gnu.tar.gz` | glibc 2.17 |
-| macOS Apple Silicon | `aemon-<version>-aarch64-apple-darwin.dmg` | macOS 11 |
-| macOS Intel | `aemon-<version>-x86_64-apple-darwin.dmg` | macOS 11 |
+| tag | Linux x86_64 | Linux aarch64 | macOS Apple Silicon |
+|---|---|---|---|
+| 0.5.0 | tarball + `sha256` | tarball + `sha256` | not published — build from source |
+| 0.4.0 | tarball + `sha256` | not published | tarball + `sha256` |
+| 0.3.0 | tarball + `sha256` | not published | tarball + `sha256` |
 
-Every tarball and DMG contains the binary plus `LICENSE` and `NOTICE`, which Apache-2.0
-§4 requires for binary redistribution. Take the version from the
-[release page](https://github.com/cloudflavor/aemon/releases) — the download URL carries
-it, so it cannot drift:
+No release has ever carried a disk image, and macOS Intel has never been published. The
+0.5.0 macOS job was skipped, so the newest tag has no Darwin artifact at all; use the
+source build below on macOS. The website install section mirrors this page.
+
+Every tarball contains the binary plus `LICENSE` and `NOTICE`, which Apache-2.0 §4
+requires for binary redistribution.
 
 ```sh
 # Linux x86_64; substitute the tag you are installing
@@ -35,14 +32,14 @@ tar -xzf "aemon-v${v}-x86_64-unknown-linux-gnu.tar.gz"
 install -m755 aemon ~/.local/bin/
 ```
 
-Verify before installing: the checksum file covers the tarball and, on macOS, the DMG.
+Verify before installing: the checksum file covers the tarball beside it.
 
 ## macOS
 
-Open the disk image and drag `aemon` out. The DMG is the artifact that can carry a
-notarization ticket, so a notarized build runs without a Gatekeeper prompt. When no
-Developer ID Application identity was configured for the release, the build is ad-hoc
-signed instead and macOS asks for approval on first run:
+0.5.0 has no macOS artifact, so on macOS use the source build below. For 0.3.0 and 0.4.0
+the `aarch64-apple-darwin` tarball extracts a release binary; those builds were ad-hoc
+signed, so macOS asks for approval on first run unless the download carried a
+notarization ticket:
 
 ```sh
 xattr -d com.apple.quarantine ~/.local/bin/aemon   # or: System Settings → Privacy & Security
