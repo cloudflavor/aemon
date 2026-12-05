@@ -2,36 +2,33 @@
 
 ## Prebuilt binaries
 
-Releases are published on the GitHub mirror and on the Forgejo instance. Take the
-version from the [release page](https://github.com/cloudflavor/aemon/releases) — the
-download URL carries it, so it cannot drift.
+Download from the [release page](https://github.com/cloudflavor/aemon/releases). Take
+the archive and its `sha256` file from the same release; the URL carries the version, so
+nothing here has to.
 
-What a release actually contains varies by tag, so check the assets list rather than
-assuming a platform:
+| platform | artifact | minimum |
+|---|---|---|
+| Linux x86_64 | `aemon-v<version>-x86_64-unknown-linux-gnu.tar.gz` | glibc 2.17 |
+| Linux aarch64 | `aemon-v<version>-aarch64-unknown-linux-gnu.tar.gz` | glibc 2.17 |
+| macOS Apple Silicon | `aemon-v<version>-aarch64-apple-darwin.dmg` and `.tar.gz` | macOS 11 |
 
-| tag | Linux x86_64 | Linux aarch64 | macOS Apple Silicon |
-|---|---|---|---|
-| 0.5.0 | tarball + `sha256` | tarball + `sha256` | `.dmg`, tarball + `sha256` |
-| 0.4.0 | tarball + `sha256` | not published | tarball + `sha256` |
-| 0.3.0 | tarball + `sha256` | not published | tarball + `sha256` |
+Apple Silicon only: macOS Intel is not published, and source builds cover it. Which
+platforms a given tag carries is listed on that release, not here.
 
-Apple Silicon only: macOS Intel has never been published, and source builds cover it.
-0.5.0 is the first tag with a disk image — it was built separately after the tag's macOS
-job found no runner, so its `.dmg` is ad-hoc signed rather than notarized. Later tags
-produce one in the pipeline. The website install section mirrors this page.
-
-Every tarball contains the binary plus `LICENSE` and `NOTICE`, which Apache-2.0 §4
+Every archive contains the binary plus `LICENSE` and `NOTICE`, which Apache-2.0 §4
 requires for binary redistribution.
 
 ```sh
-# Linux x86_64; substitute the tag you are installing
-v=0.5.0
-curl -LO "https://github.com/cloudflavor/aemon/releases/download/v${v}/aemon-v${v}-x86_64-unknown-linux-gnu.tar.gz"
-curl -LO "https://github.com/cloudflavor/aemon/releases/download/v${v}/aemon-x86_64-unknown-linux-gnu-checksums.txt"
+# Linux x86_64. The checksums file name has no version in it, so it always works:
+curl -LO https://github.com/cloudflavor/aemon/releases/latest/download/aemon-x86_64-unknown-linux-gnu-checksums.txt
+# The archive name does, so take it from the release page and then:
 sha256sum -c aemon-x86_64-unknown-linux-gnu-checksums.txt
-tar -xzf "aemon-v${v}-x86_64-unknown-linux-gnu.tar.gz"
+tar -xzf aemon-v<version>-x86_64-unknown-linux-gnu.tar.gz
 install -m755 aemon ~/.local/bin/
 ```
+
+`releases/latest/download/<asset>` resolves to the newest release, but only for an exact
+asset name: the checksums files qualify, the archives embed their version and do not.
 
 Verify before installing: the checksum file covers the tarball beside it.
 

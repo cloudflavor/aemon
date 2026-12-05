@@ -84,7 +84,7 @@ assets stay in place:
 
 ```sh
 tea actions workflows dispatch release.yml --repo cloudflavor/<repo> \
-  --ref main --input tag=v0.5.0 --input platform=macos
+  --ref main --input tag=v<version> --input platform=macos
 ```
 
 `publish-github` is gated on `!cancelled()`, not on both build jobs succeeding, so a
