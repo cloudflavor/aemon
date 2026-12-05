@@ -1,0 +1,12 @@
+{"version": 2, "width": 92, "height": 30, "timestamp": 1796511723, "idle_time_limit": 10.0, "env": {"SHELL": null, "TERM": "xterm-256color"}, "title": "aemon: a coding agent querying local documentation"}
+[0.010543, "o", "\u001b[2m# the agent has one documentation server mounted over MCP: aemon\u001b[0m\r\r\n"]
+[2.012093, "o", "\u001b[2m# question: an API question that has to come from real docs.\u001b[0m\r\r\n"]
+[4.01388, "o", "\r\r\n\u001b[1magent> \u001b[0mwhen does Django need prefetch_related instead of select_related?\r\r\n"]
+[7.052199, "o", "  \u001b[36m→ mcp__aemon_docs_search --help\u001b[0m\r\n"]
+[7.139669, "o", "  \u001b[2m← mcp__aemon_docs_search — Search the local documentation corpus (970+ corpora: C/C++, CUDA, R…\u001b[0m\r\n"]
+[7.672744, "o", "  \u001b[36m→ mcp__aemon_docs_search \"prefetch_related vs select_related\" --limit 5\u001b[0m\r\n"]
+[7.825686, "o", "  \u001b[2m← [django~6.1] id=18051687 Use `QuerySet.select_related()` and `prefetch_related()`…\u001b[0m\r\n"]
+[8.32537, "o", "  \u001b[36m→ mcp__aemon_docs_get 18050108\u001b[0m\r\n"]
+[8.337746, "o", "  \u001b[2m← [django] `prefetch_related(*lookups)` (id 18050108)…\u001b[0m\r\n"]
+[9.180555, "o", "\r\nUse `prefetch_related` for multi-valued relationships: many-to-many, many-to-one (reverse FK), `GenericRelation`, and `GenericForeignKey` (with `GenericPrefetch`/querysets). `select_related` is limited to single-valued FKs and one-to-one, because it joins in SQL — a join across a \"many\" relationship would blow up the result set. `prefetch_related` instead issues one extra batch query per lookup and joins in Python; it also covers FK/O2O.\r\n\r\nCorpus: `django~6.1`, entry `prefetch_related(*lookups)` (id 18050108).\r\n"]
+[9.184828, "o", "\r\r\n\u001b[2m# every snippet above came from the local corpus; the model never left the machine\u001b[0m\r\r\n"]

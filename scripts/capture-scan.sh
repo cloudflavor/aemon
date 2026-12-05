@@ -27,7 +27,7 @@ patterns=(
   'api-keys\.txt|strata\.key|aemon/token'
   'BEGIN [A-Z ]*PRIVATE KEY'
   'PI_DELEGATE|STRATA_API_KEY|GH_MIRROR_TOKEN|AEMON_P12'
-  'tomis\.cloud|cloudflavor\.io/aemon/docs'   # only while those are not public
+  'tomis\.cloud'   # retired domain, still present in old notes
 )
 
 status=0

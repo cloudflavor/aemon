@@ -10,7 +10,9 @@ tokens.
 [JSON API](https://cloudflavor.io/aemon/docs/json-api/) ·
 [Releases](https://github.com/cloudflavor/aemon/releases)
 
-<img src="demo/aemon-search.gif" alt="A terminal session: aemon search with --auto picks Django, Diesel and Drizzle from the query, reranks the corpus candidates with a local model, and returns matching documentation snippets" width="880">
+<img src="demo/aemon-agent.gif" alt="A coding agent answering a Django question: it calls docs_search, gets a hit from the django~6.1 corpus, reads it with docs_get, and answers citing the corpus" width="880">
+
+An agent with `aemon` mounted as an MCP server answers from the local corpus: it searches, reads the best hit, and cites which corpus the answer came from. No documentation left the machine.
 
 ## Quick start
 
@@ -22,6 +24,10 @@ aemon search "why is my build slow" --auto
 
 `aemon doctor` reports the database path, corpus size, model provider and remote
 configuration of an installation.
+
+<img src="demo/aemon-search.gif" alt="The same corpus from a terminal: aemon search --auto picks libraries from the query and reranks candidates with a local model" width="880">
+
+The same corpus from the terminal, with `--auto` routing the query through a local model.
 
 ## Install
 
