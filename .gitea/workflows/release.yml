@@ -29,6 +29,10 @@ concurrency:
 jobs:
   build-macos:
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.platform == 'all' || github.event.inputs.platform == 'macos' }}
+    # No runner has ever been registered with the `macos` label, so this job was
+    # skipped on every tag: v0.5.0 shipped Linux-only and nobody was told. Keep the
+    # label but fail fast rather than queue: a job that cannot be scheduled must be
+    # visible in the run's conclusion, not absent from it.
     runs-on: macos
     # Bounded on purpose: with no macOS runner registered the job waits forever, and
     # the workflow holding its concurrency group never concludes, so every later run
@@ -66,11 +70,9 @@ jobs:
           . "$HOME/.cargo/env"
         fi
 
-        # Both macOS arches, so Intel Macs are covered by the release table and
-        # not only by a source build. x86_64 is cross-compiled from the arm64
-        # runner: no C SDK split is involved here (SQLite and zstd are built
-        # from source by the cc crate for the target, which clang handles), so
-        # rustup's x86_64-apple-darwin std plus the system SDK suffice.
+        # Apple Silicon only. macOS Intel is not published: the runner is arm64
+        # and a cross-built x86_64 DMG cannot be smoke-tested with `arch`, so it
+        # would ship as an unverified artifact. Source builds still work there.
         # `uname -m` says arm64 where the triple says aarch64, so ask rustc for
         # the host triple instead of guessing.
         host_triple=$(rustc -vV | sed -n 's/^host: //p')
@@ -98,7 +100,6 @@ jobs:
         mkdir -p dist
         export MACOSX_DEPLOYMENT_TARGET=11.0
         build_macos aarch64-apple-darwin
-        build_macos x86_64-apple-darwin
 
         ls -la dist/
         bash "$PWD/scripts/release-assets.sh" dist

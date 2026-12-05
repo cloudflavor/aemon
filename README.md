@@ -31,16 +31,15 @@ Prebuilt binaries come from the [release page](https://github.com/cloudflavor/ae
 Each artifact is a tarball (glibc 2.17+ on Linux) beside a per-platform `sha256` file,
 and every tarball contains `aemon`, `LICENSE` and `NOTICE`.
 
-Release 0.5.0 publishes Linux only; no macOS artifact was built for it and no release
-has ever carried a disk image. Check the assets list on the release page before
-advertising a platform, or follow [docs/install.md](docs/install.md), which records what
-each tag actually contains.
+Apple Silicon only: macOS Intel is not published, and source builds cover it. Check the
+assets list on the release page before advertising a platform, or follow
+[docs/install.md](docs/install.md), which records what each tag actually contains.
 
 | platform | artifact (0.5.0) |
 |---|---|
 | Linux x86_64 | `aemon-v0.5.0-x86_64-unknown-linux-gnu.tar.gz` |
 | Linux aarch64 | `aemon-v0.5.0-aarch64-unknown-linux-gnu.tar.gz` |
-| macOS | build from source (no 0.5.0 artifact) |
+| macOS Apple Silicon | `aemon-v0.5.0-aarch64-apple-darwin.dmg` and `.tar.gz` |
 
 ```bash
 v=0.5.0   # the tag you are installing
@@ -51,10 +50,10 @@ tar -xzf "aemon-v${v}-x86_64-unknown-linux-gnu.tar.gz"
 install -m755 aemon ~/.local/bin/
 ```
 
-On macOS there is no 0.5.0 binary: build with `cargo install --path .` (or
-`sh scripts/install-macos.sh`). A locally built binary is ad-hoc signed, so clear the
-quarantine bit once (`xattr -d com.apple.quarantine aemon`) or approve it in System
-Settings → Privacy & Security.
+On macOS, open the DMG and drag `aemon` out. The 0.5.0 image is ad-hoc signed, not
+notarized, so clear the quarantine bit once (`xattr -d com.apple.quarantine aemon`) or
+approve it in System Settings → Privacy & Security. Building with `cargo install --path .`
+or `sh scripts/install-macos.sh` gives the same ad-hoc signature.
 
 From source, either route works. Needs a stable Rust toolchain plus a C toolchain for
 the bundled SQLite and zstd:

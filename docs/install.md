@@ -11,13 +11,14 @@ assuming a platform:
 
 | tag | Linux x86_64 | Linux aarch64 | macOS Apple Silicon |
 |---|---|---|---|
-| 0.5.0 | tarball + `sha256` | tarball + `sha256` | not published — build from source |
+| 0.5.0 | tarball + `sha256` | tarball + `sha256` | `.dmg`, tarball + `sha256` |
 | 0.4.0 | tarball + `sha256` | not published | tarball + `sha256` |
 | 0.3.0 | tarball + `sha256` | not published | tarball + `sha256` |
 
-No release has ever carried a disk image, and macOS Intel has never been published. The
-0.5.0 macOS job was skipped, so the newest tag has no Darwin artifact at all; use the
-source build below on macOS. The website install section mirrors this page.
+Apple Silicon only: macOS Intel has never been published, and source builds cover it.
+0.5.0 is the first tag with a disk image — it was built separately after the tag's macOS
+job found no runner, so its `.dmg` is ad-hoc signed rather than notarized. Later tags
+produce one in the pipeline. The website install section mirrors this page.
 
 Every tarball contains the binary plus `LICENSE` and `NOTICE`, which Apache-2.0 §4
 requires for binary redistribution.

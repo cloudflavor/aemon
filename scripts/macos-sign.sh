@@ -215,6 +215,10 @@ dmg="$dist/aemon-${tag}-${triple}.dmg"
 make_dmg "$stagedir" "$dmg"
 
 if [ -z "$identity" ]; then
+  # Sign the image itself, not only the binary inside it. notarize() does this as
+  # its first step, so the ad-hoc path used to ship an unsigned .dmg: spctl
+  # reported "no usable signature" even though the payload was ad-hoc signed.
+  sign_binary "$dmg"
   say "no Developer ID identity configured: shipping an ad-hoc signed DMG."
   say "Users must clear the quarantine bit (xattr -d com.apple.quarantine) or"
   say "approve the app in System Settings > Privacy & Security."

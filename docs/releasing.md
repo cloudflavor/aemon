@@ -36,8 +36,7 @@ for the tag to appear on the mirror before it uploads anything.
 
 | artifact | built on | how |
 |---|---|---|
-| `aarch64-apple-darwin` (tarball + `.dmg`) | macOS runner | native build |
-| `x86_64-apple-darwin` (tarball + `.dmg`) | macOS runner | `rustup target add` cross-build |
+| `aarch64-apple-darwin` (tarball + `.dmg`) | macOS runner | native arm64 build |
 | `x86_64-unknown-linux-gnu` | macOS runner | zig cross-build, glibc 2.17 floor |
 | `aarch64-unknown-linux-gnu` | macOS runner | same recipe, other triple |
 
