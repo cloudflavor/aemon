@@ -37,10 +37,10 @@ Verify before installing: the checksum file covers the tarball beside it.
 
 ## macOS
 
-0.5.0 has no macOS artifact, so on macOS use the source build below. For 0.3.0 and 0.4.0
-the `aarch64-apple-darwin` tarball extracts a release binary; those builds were ad-hoc
-signed, so macOS asks for approval on first run unless the download carried a
-notarization ticket:
+Apple Silicon only; macOS Intel has no artifact. Download the `.dmg`, open it and drag
+`aemon` out. Release images are ad-hoc signed rather than notarized — there is no
+Developer ID identity in the pipeline yet — so macOS asks for approval on first run
+unless a future release carries a stapled notarization ticket:
 
 ```sh
 xattr -d com.apple.quarantine ~/.local/bin/aemon   # or: System Settings → Privacy & Security
