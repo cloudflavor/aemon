@@ -1,0 +1,9 @@
+{"version": 2, "width": 108, "height": 20, "timestamp": 1796508982, "idle_time_limit": 1.0, "env": {"SHELL": null, "TERM": "xterm-256color"}, "title": "aemon: ask a local corpus, let a model route it"}
+[0.010998, "o", "\u001b[2m# ~950 versioned docsets in one SQLite file; search runs on the corpus\u001b[0m\r\r\n"]
+[0.512325, "o", "\u001b[2m# the routing model reads the query and the stack, then picks libraries\u001b[0m\r\r\n"]
+[1.01379, "o", "$ \u001b[1maemon search \"how do I select related objects to avoid extra queries\" --auto -n 2\u001b[0m\r\r\n"]
+[1.319399, "o", "plan: libraries=[django,diesel,drizzle] intent=concept symbols=false expand=true rerank=true candidates=60 — Task-phrased ORM question about eager loading / N+1 queries; no single API name given, so expand and rerank across the stack's ORMs (Django, Diesel, Drizzle).\r\n"]
+[3.943186, "o", "expanded to: select_related prefetch_related | eager loading associations | avoid N+1 queries | preload belongs_to has_many | select related objects join\r\n"]
+[7.011413, "o", "reranked 60 candidates with openai:qwen4-35b-a3b-uncensored\r\n 1. [django~6.1] Retrieve related objects efficiently  (Guides)  rel=211.54\r\n    topics/db/optimization\r\n     … This is particularly important if you\r\nhave a ⟦query⟧ that is executed in a loop, and could therefore end up doing many database ⟦queries⟧ … \r\n\r\n\r\n 2. [django~6.1] `prefetch_related(*lookups)`  (django.db.models)  rel=125.77\r\n    ref/models/querysets\r\n"]
+[7.011636, "o", "     … joining across a ‘many’\r\nrelationship, `⟦select_related⟧` is limited to single-valued relationships - foreign key and\r\none-to-one.\r\n\r\n`⟦prefetch_related⟧`, on the other hand, does … \r\n\r\n\r\n"]
+[7.014154, "o", "\r\r\n\u001b[2m# the model is local; no cloud call, no token spend\u001b[0m\r\r\n"]

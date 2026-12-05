@@ -10,6 +10,8 @@ tokens.
 [JSON API](https://cloudflavor.io/aemon/docs/json-api/) ·
 [Releases](https://github.com/cloudflavor/aemon/releases)
 
+<img src="demo/aemon-search.gif" alt="A terminal session: aemon search with --auto picks Django, Diesel and Drizzle from the query, reranks the corpus candidates with a local model, and returns matching documentation snippets" width="880">
+
 ## Quick start
 
 ```sh
