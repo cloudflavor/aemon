@@ -13,12 +13,16 @@ set -uo pipefail
 
 # Each pattern is a leak class. Keep them specific: a generic word would either
 # hide a real leak behind noise or block a harmless recording.
+#
+# Do not name a machine, a user or a domain literally: this file is mirrored to a
+# public repository that rewrites those strings, which would silently rewrite the
+# patterns too and leave a gate that matches nothing. Match their shapes instead.
 patterns=(
-  'home\.arpa'                       # internal DNS suffix
-  'ci-host|ci-host|ci-host'   # host names
-  '172\.16\.|10\.8\.0\.|100\.(9[0-9]|1[0-2][0-9])\.'  # LAN and tailnet ranges
-  '/home/vicp|/Users/builder|~vicp'     # user paths
-  'builder@|victor@|palade'             # mailbox
+  '[a-z0-9-]+\.(home\.arpa|internal|lan|localdomain)'  # internal DNS suffixes
+  '/(home|Users)/[A-Za-z][A-Za-z0-9._-]*'               # any user path
+  '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}'        # any mailbox
+  '172\.(1[6-9]|2[0-9]|3[01])\.|10\.[0-9]+\.[0-9]+\.|192\.168\.'  # private ranges
+  '100\.(9[0-9]|1[0-2][0-9])\.[0-9]+\.[0-9]+'           # tailnet range
   'gho_|ghp_|github_pat_|glpat-|sk-[A-Za-z0-9]{16,}' # tokens
   'api-keys\.txt|strata\.key|aemon/token'
   'BEGIN [A-Z ]*PRIVATE KEY'
