@@ -1,86 +1,55 @@
 # aemon
 
-Local documentation corpus for coding agents. Versioned docs for hundreds of libraries,
-one SQLite file with an FTS5 index, queried in ~10 ms — with a decision model that picks
-the library and a crawler that keeps sources current **without spending tokens**.
+A local documentation corpus for coding agents. Versioned documentation for hundreds of
+libraries in one SQLite file with an FTS5 index, queried in about 10 ms, with a decision
+model that picks the library and a crawler that keeps sources current without spending
+tokens.
 
-- **Ingest**: DevDocs docsets, docs.rs rustdoc JSON, git repos, `llms.txt` sites, npm/PyPI
-  READMEs, Dash/Zeal docsets, the Apple Developer JSON API — ~950 versioned corpora.
-- **Query**: BM25 + heuristics, optional LLM rerank, an `--auto` decider that reads your
-  stack and picks the library, and a coverage guard that says *no corpus for X* instead of
-  serving neighbours.
-- **Crawl**: register any docs site; a scheduled pass (HTTP + html2text, no model) keeps
-  them current — sitemap discovery, robots.txt honoured, ETag/incremental, deepest pages
-  first.
-- **Consume**: `outline` → `get` with token budgets, `--json` for scripts, an MCP bridge
-  under `deploy/aemon-mcp`, and direct SQL into the schema.
+**[Documentation →](https://cloudflavor.io/aemon/)** · [Install](https://cloudflavor.io/aemon/docs/install/) ·
+[Retrieval and the decider](https://cloudflavor.io/aemon/docs/retrieval/) ·
+[JSON API](https://cloudflavor.io/aemon/docs/json-api/) ·
+[Releases](https://github.com/cloudflavor/aemon/releases)
+
+## Quick start
 
 ```sh
-aemon devdocs add --all            # ~840 versioned corpora (~4 GB)
-aemon crate serde@0.9              # rustdoc JSON from docs.rs
+aemon devdocs add --all                            # build a corpus
 aemon search "select_related" -l django
-aemon search "why is my build slow" --auto --rerank
-
-aemon crawl add hono-docs https://hono.dev --include /docs --max-pages 250
-aemon crawl run --due-hours 12 --limit-sources 6     # one scheduled pass
+aemon search "why is my build slow" --auto
 ```
+
+`aemon doctor` reports the database path, corpus size, model provider and remote
+configuration of an installation.
 
 ## Install
 
-Download from the [release page](https://github.com/cloudflavor/aemon/releases): an
-archive per platform, each with a `sha256` file beside it, containing `aemon`, `LICENSE`
-and `NOTICE`. Apple Silicon only on macOS; Intel builds from source.
+Prebuilt archives for Linux and macOS Apple Silicon, with a `sha256` file beside each, are
+on the [release page](https://github.com/cloudflavor/aemon/releases). Building from source
+needs a stable Rust toolchain plus a C toolchain for the bundled SQLite and zstd:
 
-```bash
-# Linux x86_64; take the archive name from the release page
-curl -LO https://github.com/cloudflavor/aemon/releases/latest/download/aemon-x86_64-unknown-linux-gnu-checksums.txt
-sha256sum -c aemon-x86_64-unknown-linux-gnu-checksums.txt
-tar -xzf aemon-v<version>-x86_64-unknown-linux-gnu.tar.gz
-install -m755 aemon ~/.local/bin/
+```sh
+cargo install --path .
 ```
 
-On macOS, open the DMG and drag `aemon` out. Release images are ad-hoc signed, not
-notarized, so clear the quarantine bit once (`xattr -d com.apple.quarantine aemon`) or
-approve it in System Settings → Privacy & Security. Building with `cargo install --path .`
-(or `sh scripts/install-macos.sh`) gives the same ad-hoc signature.
-
-From source, either route works. Needs a stable Rust toolchain plus a C toolchain for
-the bundled SQLite and zstd:
-
-```bash
-cargo install --path .          # or: cargo build --release --locked
-sh scripts/install-macos.sh     # on macOS: toolchain check, ad-hoc sign, install
-```
-
-First step after installing is `aemon doctor`, which reports the database location,
-corpora, model provider and remote configuration. Details, including the configuration
-files and uninstall: [docs/install.md](docs/install.md).
+Platform support and the verification steps: [install guide](https://cloudflavor.io/aemon/docs/install/).
 
 ## Documentation
 
-The full manual lives in **[docs/README.md](docs/README.md)**: ingestion quality
-rules, the two-stage retrieval pipeline with measured numbers, the decider and its
-evals, crawling internals and scheduling gotchas, the SQL schema, remote access and
-authentication, the release pipeline, and the corpus redistribution policy.
+The manual is published at **[cloudflavor.io/aemon](https://cloudflavor.io/aemon/)** and
+authored in [`docs/`](docs/README.md). Start there rather than here: it covers ingestion
+rules, the retrieval pipeline with measured numbers, the decider, crawling and scheduling,
+the SQL schema, providers, the JSON API, and the release process.
 
-Other docs: [JSON API](docs/json-api.md) · [HTTP auth](docs/json-api.md#http-transport) ·
-[Linux cross-build CI](docs/ci-linux-cross.md) · [CI storage recovery](docs/ci-storage.md) ·
-[changelog](CHANGELOG.md) · [releasing](docs/releasing.md) · [roadmap](ROADMAP.md) · [agent instructions](AGENTS.md).
+Repository-level files that are not part of the manual: [CHANGELOG](CHANGELOG.md),
+[ROADMAP](ROADMAP.md), [AGENTS](AGENTS.md), [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
-## The corpus is not redistributed
+## Corpus licensing
 
-What you get is the tool and the **recipe**: `sources/sources.txt` and
-`sources/sources.json` list every corpus with its command and licence, so anyone can
-rebuild the same corpus from the original sources under their own legal judgement
-(`aemon sources --redistributable-only` narrows it to the 601 that permit republication
-with notice).
-
-Extracted documentation text is a derivative of other people's work; `aemon` indexes it
-locally and records licence + attribution per corpus, and a meaningful slice (Apple's
-frameworks, MongoDB's CC BY-NC-SA docs, docsets that self-declare proprietary) must not
-be republished at all. See `NOTICE`.
+The corpus itself is not redistributed. `sources/` records every corpus with its command
+and licence so it can be rebuilt from the original sources; a meaningful slice must not be
+republished at all. See [NOTICE](NOTICE) before redistributing extracted documentation.
 
 ## Licence
 
-Copyright 2026 CloudFlavor GmbH. Apache License 2.0 — see [`LICENSE`](LICENSE) and
-[`NOTICE`](NOTICE).
+Copyright 2026 CloudFlavor GmbH. Apache License 2.0 — see [LICENSE](LICENSE) and
+[NOTICE](NOTICE).
