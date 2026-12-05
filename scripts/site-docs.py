@@ -85,35 +85,6 @@ def resolve_public_revision() -> str | None:
     return head if entry == local_tree else None
 
 
-def resolve_release() -> dict | None:
-    """Latest published release and the artifacts it actually carries.
-
-    The website install section is rendered from this, never from a version typed
-    into the page: a hardcoded tag goes stale the moment the next release ships,
-    and nothing fails when it does. Reading the release makes the page match the
-    assets that exist.
-
-    Returns None when the network or the API is unavailable, so an offline run
-    still emits documentation; the site then keeps its previous release block.
-    """
-    try:
-        raw = subprocess.run(
-            ["gh", "api", f"{API}/releases/latest", "--jq",
-             '{tag: .tag_name, assets: [.assets[] | {name, size, url: .browser_download_url}]}'],
-            check=True, capture_output=True, text=True,
-        ).stdout
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    try:
-        release = json.loads(raw)
-    except json.JSONDecodeError:
-        return None
-    tag = (release.get("tag") or "").lstrip("v")
-    if not tag or not release.get("assets"):
-        return None
-    return {"version": tag, "assets": release["assets"]}
-
-
 def git(*args: str) -> str:
     return subprocess.run(
         ["git", "-C", str(ROOT), *args], check=True, capture_output=True, text=True
@@ -317,12 +288,6 @@ def main() -> int:
         "notice": NOTICE,
         "documents": documents,
     }
-    release = resolve_release()
-    if release:
-        payload["release"] = release
-    else:
-        print("warning: no release metadata; the site keeps its previous block",
-              file=sys.stderr)
     if args.catalog_js:
         write_catalogue(args.catalog_js, documents)
 
